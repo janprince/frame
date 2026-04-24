@@ -48,20 +48,20 @@ def test_caps_at_max_duration():
         assert s.duration <= 60.0 + 0.01
 
 
-def test_fixed_15s_target_narrows_bounds():
+def test_range_15_30_narrows_bounds():
     transcript = [
         _mk(i * 3.0, i * 3.0 + 3.0, f"words {i} here") for i in range(20)
     ]
-    segs = build_segments(transcript, target_seconds=15)
+    segs = build_segments(transcript, target_range=(15, 30))
     for s in segs[:-1]:  # last may be short leftover
-        assert 12.0 <= s.duration <= 18.0 + 0.01
+        assert 15.0 <= s.duration <= 30.0 + 0.01
 
 
-def test_fixed_60s_target_allows_long_segments():
+def test_range_60_90_allows_long_segments():
     transcript = [
         _mk(i * 5.0, i * 5.0 + 5.0, f"no punctuation here words {i}")
         for i in range(30)
     ]
-    segs = build_segments(transcript, target_seconds=60)
+    segs = build_segments(transcript, target_range=(60, 90))
     for s in segs[:-1]:
-        assert 48.0 <= s.duration <= 70.0 + 0.01
+        assert 60.0 <= s.duration <= 90.0 + 0.01

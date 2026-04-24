@@ -1,4 +1,4 @@
-from clipforge.models import AspectRatio, ClipConfig, CropMode, Segment
+from clipforge.models import AspectRatio, ClipConfig, ClipLength, CropMode, Segment
 from clipforge.services.rendering import _clip_end, build_aspect_filter
 
 
@@ -26,15 +26,18 @@ def test_clip_end_auto_returns_segment_end():
     assert _clip_end(seg, None) == 40.0
 
 
-def test_clip_end_fixed_caps_at_target():
+def test_clip_end_caps_at_range_max():
     seg = Segment(id="x", start=10.0, end=40.0, text="", words=[])
-    assert _clip_end(seg, 15) == 25.0
+    # 30-second segment, range caps at start+30 → 40.0.
+    assert _clip_end(seg, (15, 30)) == 40.0
+    # Tighter range: caps at start+20 → 30.0.
+    assert _clip_end(seg, (15, 20)) == 30.0
 
 
-def test_clip_end_fixed_does_not_extend_short_segments():
+def test_clip_end_does_not_extend_short_segments():
     seg = Segment(id="x", start=10.0, end=20.0, text="", words=[])
-    # Segment only 10s long; target 30s → don't invent content past end.
-    assert _clip_end(seg, 30) == 20.0
+    # Segment only 10s long; max 30s → don't invent content past end.
+    assert _clip_end(seg, (15, 30)) == 20.0
 
 
 def test_clip_config_resolution_matches_aspect():
@@ -43,5 +46,11 @@ def test_clip_config_resolution_matches_aspect():
     assert ClipConfig(aspect_ratio=AspectRatio.landscape).resolution == (1920, 1080)
 
 
-def test_clip_config_target_seconds_auto_is_none():
-    assert ClipConfig().target_seconds is None
+def test_clip_config_target_range_auto_is_none():
+    assert ClipConfig().target_range is None
+
+
+def test_clip_config_target_range_parses_enum_value():
+    assert ClipConfig(clip_length=ClipLength.s15_30).target_range == (15, 30)
+    assert ClipConfig(clip_length=ClipLength.s30_60).target_range == (30, 60)
+    assert ClipConfig(clip_length=ClipLength.s60_90).target_range == (60, 90)

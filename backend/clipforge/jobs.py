@@ -100,8 +100,11 @@ class JobStore:
             # pick where the clips actually live (see services/selection.py).
             # Fallback path: mechanical silence/sentence windowing + LLM
             # ranking — same logic used before AI-driven selection.
-            target = job.config.target_seconds
-            max_dur = float(target) * 1.2 if target else None
+            target_range = job.config.target_range
+            # Cap snapped/rendered clips at the range's upper edge (the snap
+            # pass extends to sentence boundaries, which can spill a few
+            # seconds past the user-picked max).
+            max_dur = float(target_range[1]) if target_range else None
 
             self._event(
                 job,
@@ -109,7 +112,7 @@ class JobStore:
                 f"Finding viral clips with {settings.llm_provider.value}",
             )
             pairs: list[tuple[Segment, ClipScore]] = await selection.find_clips(
-                transcript, settings, target_seconds=target
+                transcript, settings, target_range=target_range
             )
 
             if not pairs:
@@ -120,7 +123,7 @@ class JobStore:
                     "LLM selection unavailable — building candidates mechanically",
                 )
                 raw_segments: list[Segment] = segmentation.build_segments(
-                    transcript, target_seconds=target
+                    transcript, target_range=target_range
                 )
                 fallback_segments: list[Segment] = segmentation.snap_all(
                     raw_segments,

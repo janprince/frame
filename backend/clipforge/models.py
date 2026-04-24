@@ -13,10 +13,14 @@ class AspectRatio(str, Enum):
 
 
 class ClipLength(str, Enum):
+    # Ranges (min-max, seconds). The AI keeps complete thoughts intact
+    # within the band, so clips land at natural lengths instead of being
+    # padded/truncated to an exact count. `auto` widens the band to the
+    # full short-form range.
     auto = "auto"
-    s15 = "15"
-    s30 = "30"
-    s60 = "60"
+    s15_30 = "15-30"
+    s30_60 = "30-60"
+    s60_90 = "60-90"
 
 
 class CaptionMode(str, Enum):
@@ -84,11 +88,17 @@ class ClipConfig(BaseModel):
     caption_style: CaptionStyle | None = None
 
     @property
-    def target_seconds(self) -> int | None:
-        """None for 'auto', else the fixed target in seconds."""
+    def target_range(self) -> tuple[int, int] | None:
+        """Inclusive (min_seconds, max_seconds) for the requested length band.
+
+        None for 'auto' — callers fall back to their own default window
+        (typically 15–60s). Everything else is derived from the enum's
+        string value, e.g. `"30-60" → (30, 60)`.
+        """
         if self.clip_length == ClipLength.auto:
             return None
-        return int(self.clip_length.value)
+        lo, hi = self.clip_length.value.split("-", 1)
+        return int(lo), int(hi)
 
     @property
     def resolution(self) -> tuple[int, int]:

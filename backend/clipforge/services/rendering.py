@@ -92,10 +92,17 @@ def build_aspect_filter(aspect: AspectRatio, crop: CropMode) -> str:
     return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
 
 
-def _clip_end(segment: Segment, target_seconds: int | None) -> float:
-    if target_seconds is None:
+def _clip_end(segment: Segment, target_range: tuple[int, int] | None) -> float:
+    """Respect the upper edge of the user-selected length band.
+
+    The snap pass upstream already tries to keep segments inside the range,
+    but sentence-boundary extension can push a clip a few seconds over.
+    We cap at `max_seconds` here as a final belt-and-braces safety.
+    """
+    if target_range is None:
         return segment.end
-    return min(segment.end, segment.start + float(target_seconds))
+    _min, max_seconds = target_range
+    return min(segment.end, segment.start + float(max_seconds))
 
 
 def render_clip(
@@ -115,7 +122,7 @@ def render_clip(
     ass_path = out_path.with_suffix(".ass")
     srt_path = out_path.with_suffix(".srt")
 
-    end = _clip_end(segment, config.target_seconds)
+    end = _clip_end(segment, config.target_range)
     vf_parts = [build_aspect_filter(config.aspect_ratio, config.crop_mode)]
 
     # Always emit a sidecar SRT — cheap, and needed when burn_captions=False.

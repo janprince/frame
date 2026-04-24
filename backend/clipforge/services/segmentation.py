@@ -27,19 +27,18 @@ AUTO_MAX_DURATION = 60.0
 MIN_SILENCE_GAP = 0.5
 SENTENCE_END = re.compile(r"[.!?]['\")\]]?\s*$")
 
-# Tighter bounds when the user asks for a specific length — `target ± 20%`,
-# clamped to sane lower/upper edges.
-_FIXED_BOUNDS: dict[int, tuple[float, float]] = {
-    15: (12.0, 18.0),
-    30: (24.0, 36.0),
-    60: (48.0, 70.0),
-}
 
+def _bounds(target_range: tuple[int, int] | None) -> tuple[float, float]:
+    """Resolve a user-selected range into concrete (min, max) seconds.
 
-def _bounds(target_seconds: int | None) -> tuple[float, float]:
-    if target_seconds is None:
+    `None` → wide 'auto' band. Otherwise the range is passed through
+    verbatim — the snap-to-sentence-boundaries pass trims anything that
+    extends past the max.
+    """
+    if target_range is None:
         return AUTO_MIN_DURATION, AUTO_MAX_DURATION
-    return _FIXED_BOUNDS.get(target_seconds, (AUTO_MIN_DURATION, AUTO_MAX_DURATION))
+    lo, hi = target_range
+    return float(lo), float(hi)
 
 
 def _is_sentence_end(text: str) -> bool:
@@ -53,13 +52,13 @@ def _word_is_sentence_end(word: Word) -> bool:
 def build_segments(
     transcript: list[TranscriptSegment],
     *,
-    target_seconds: int | None = None,
+    target_range: tuple[int, int] | None = None,
 ) -> list[Segment]:
     out: list[Segment] = []
     if not transcript:
         return out
 
-    min_dur, max_dur = _bounds(target_seconds)
+    min_dur, max_dur = _bounds(target_range)
 
     buf_start = transcript[0].start
     buf_text_parts: list[str] = []

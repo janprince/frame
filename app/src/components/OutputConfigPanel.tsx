@@ -24,10 +24,10 @@ const ASPECT: readonly SegmentedOption<AspectRatio>[] = [
 ];
 
 const LENGTH: readonly SegmentedOption<ClipLength>[] = [
-  { value: "auto", label: "Auto", hint: "AI picks the best length" },
-  { value: "15", label: "15s" },
-  { value: "30", label: "30s" },
-  { value: "60", label: "60s" },
+  { value: "auto", label: "Auto", hint: "AI picks the best length (15–60s)" },
+  { value: "15-30", label: "15–30s", hint: "Short punch-ins" },
+  { value: "30-60", label: "30–60s", hint: "Sweet spot for Reels / Shorts" },
+  { value: "60-90", label: "60–90s", hint: "Longer storytelling" },
 ];
 
 const CAPTION_MODE: readonly SegmentedOption<CaptionMode>[] = [

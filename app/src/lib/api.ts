@@ -14,7 +14,7 @@ export type JobState =
   | "error";
 
 export type AspectRatio = "9:16" | "1:1" | "16:9";
-export type ClipLength = "auto" | "15" | "30" | "60";
+export type ClipLength = "auto" | "15-30" | "30-60" | "60-90";
 export type CaptionMode = "normal" | "highlighted";
 export type FontFamily = "montserrat" | "inter" | "poppins" | "system";
 export type CaptionSize = "responsive_medium";

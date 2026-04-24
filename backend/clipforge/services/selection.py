@@ -120,12 +120,17 @@ def _build_sentences(transcript: list[TranscriptSegment]) -> list[_Sentence]:
 # LLM prompt + schema
 # ---------------------------------------------------------------------------
 
-def _system_prompt(target_seconds: int | None) -> str:
-    length_hint = (
-        f"Each pick should be close to {target_seconds} seconds long."
-        if target_seconds is not None
-        else "Aim for 15–60 second picks; typical sweet spot is 20–45s."
-    )
+def _system_prompt(target_range: tuple[int, int] | None) -> str:
+    if target_range is None:
+        length_hint = (
+            "Aim for 15–60 second picks; typical sweet spot is 20–45s."
+        )
+    else:
+        lo, hi = target_range
+        length_hint = (
+            f"Each pick MUST be between {lo} and {hi} seconds long. "
+            f"Do not return clips shorter than {lo}s or longer than {hi}s."
+        )
     return (
         "You identify the best short-form video clips hiding inside a "
         "long-form transcript.\n\n"
@@ -324,7 +329,7 @@ async def find_clips(
     transcript: list[TranscriptSegment],
     settings: Settings,
     *,
-    target_seconds: int | None = None,
+    target_range: tuple[int, int] | None = None,
 ) -> list[tuple[Segment, ClipScore]]:
     """Ask the configured LLM to find viral clips in the transcript.
 
@@ -355,7 +360,7 @@ async def find_clips(
     if provider == LLMProvider.anthropic and not settings.anthropic_api_key:
         return []
 
-    system_prompt = _system_prompt(target_seconds)
+    system_prompt = _system_prompt(target_range)
     payload = _build_user_payload(sentences)
 
     try:
