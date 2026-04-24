@@ -1,0 +1,183 @@
+// Typed client for the FastAPI sidecar. The base URL is resolved lazily via a
+// Tauri command that returns whatever port the sidecar captured on stdout.
+
+import { invoke } from "@tauri-apps/api/core";
+
+export type JobState =
+  | "queued"
+  | "extracting_audio"
+  | "transcribing"
+  | "segmenting"
+  | "scoring"
+  | "rendering"
+  | "done"
+  | "error";
+
+export type AspectRatio = "9:16" | "1:1" | "16:9";
+export type ClipLength = "auto" | "15" | "30" | "60";
+export type CaptionMode = "normal" | "highlighted";
+export type FontFamily = "montserrat" | "inter" | "poppins" | "system";
+export type CaptionSize = "responsive_medium";
+export type CaptionPosition = "bottom" | "center" | "top";
+export type CropMode = "center" | "face" | "smart";
+
+export interface OutputConfig {
+  aspect_ratio: AspectRatio;
+  clip_length: ClipLength;
+  caption_mode: CaptionMode;
+  font_family: FontFamily;
+  caption_size: CaptionSize;
+  caption_position: CaptionPosition;
+  burn_captions: boolean;
+  crop_mode: CropMode;
+}
+
+export const DEFAULT_CONFIG: OutputConfig = {
+  aspect_ratio: "9:16",
+  clip_length: "auto",
+  caption_mode: "normal",
+  font_family: "montserrat",
+  caption_size: "responsive_medium",
+  caption_position: "bottom",
+  burn_captions: true,
+  crop_mode: "center",
+};
+
+export interface Clip {
+  id: string;
+  start: number;
+  end: number;
+  text: string;
+  score: number;
+  reasons: string[];
+  preview_path: string | null;
+  download_path: string | null;
+  subtitle_path: string | null;
+  config: OutputConfig | null;
+}
+
+export interface JobEvent {
+  ts: number;
+  state: JobState;
+  message: string;
+}
+
+export interface Job {
+  id: string;
+  state: JobState;
+  progress: number;
+  source_path: string;
+  config: OutputConfig;
+  events: JobEvent[];
+  clips: Clip[];
+  error: string | null;
+}
+
+let cachedBase: string | null = null;
+
+async function waitForHealth(base: string, timeoutMs = 15_000) {
+  // Bridges the small gap between the sidecar printing CLIPFORGE_PORT and
+  // uvicorn actually accepting connections.
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${base}/healthz`);
+      if (res.ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`sidecar at ${base} never became healthy`);
+}
+
+export async function apiBase(): Promise<string> {
+  if (cachedBase) return cachedBase;
+  // In dev without Tauri (pure browser), default to localhost:8765 for `uvicorn` runs.
+  if (typeof (window as any).__TAURI_INTERNALS__ === "undefined") {
+    cachedBase = "http://127.0.0.1:8765";
+    return cachedBase;
+  }
+  const url = await invoke<string>("get_api_url");
+  await waitForHealth(url);
+  cachedBase = url;
+  return cachedBase;
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const base = await apiBase();
+  const res = await fetch(`${base}${path}`, {
+    ...init,
+    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`${res.status} ${res.statusText}: ${body}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export type LLMProvider = "openai" | "anthropic" | "heuristic";
+
+export interface ProviderSettings {
+  llm_provider: LLMProvider;
+  openai_model: string;
+  anthropic_model: string;
+  whisper_model: string;
+  has_openai_key: boolean;
+  has_anthropic_key: boolean;
+}
+
+export interface UpdateSettingsPayload {
+  llm_provider?: LLMProvider;
+  openai_api_key?: string | null;
+  openai_model?: string;
+  anthropic_api_key?: string | null;
+  anthropic_model?: string;
+}
+
+export function getSettings() {
+  return req<ProviderSettings>("/settings");
+}
+
+export function updateSettings(payload: UpdateSettingsPayload) {
+  return req<{ ok: boolean } & ProviderSettings>("/settings", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createJob(path: string, config: OutputConfig = DEFAULT_CONFIG) {
+  return req<Job>("/jobs", {
+    method: "POST",
+    body: JSON.stringify({ path, config }),
+  });
+}
+
+export function getJob(id: string) {
+  return req<Job>(`/jobs/${id}`);
+}
+
+export async function clipFileUrl(jobId: string, idx: number): Promise<string> {
+  const base = await apiBase();
+  return `${base}/jobs/${jobId}/clips/${idx}/file`;
+}
+
+export async function clipSubtitlesUrl(
+  jobId: string,
+  idx: number,
+): Promise<string> {
+  const base = await apiBase();
+  return `${base}/jobs/${jobId}/clips/${idx}/subtitles`;
+}
+
+export function regenerateClip(
+  jobId: string,
+  idx: number,
+  config: OutputConfig,
+): Promise<Clip> {
+  return req<Clip>(`/jobs/${jobId}/clips/${idx}/regenerate`, {
+    method: "POST",
+    body: JSON.stringify(config),
+  });
+}

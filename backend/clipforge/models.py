@@ -1,0 +1,207 @@
+"""Pydantic models shared across the API and services."""
+from __future__ import annotations
+
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+
+class AspectRatio(str, Enum):
+    vertical = "9:16"
+    square = "1:1"
+    landscape = "16:9"
+
+
+class ClipLength(str, Enum):
+    auto = "auto"
+    s15 = "15"
+    s30 = "30"
+    s60 = "60"
+
+
+class CaptionMode(str, Enum):
+    # Static captions — one phrase per screen, no per-word emphasis.
+    normal = "normal"
+    # Word-by-word highlighted captions timed to the speaker.
+    highlighted = "highlighted"
+
+
+class FontFamily(str, Enum):
+    montserrat = "montserrat"
+    inter = "inter"
+    poppins = "poppins"
+    # "system" defers to the OS default (SF Pro on macOS). Safe fallback when
+    # bundled font files are missing.
+    system = "system"
+
+
+class CaptionSize(str, Enum):
+    # Only one profile today — responsive scaling tuned for mobile playback.
+    # Kept as an enum so callers can add small/large presets later without
+    # changing the wire format.
+    responsive_medium = "responsive_medium"
+
+
+class CaptionPosition(str, Enum):
+    bottom = "bottom"
+    center = "center"
+    top = "top"
+
+
+# Backwards-compatible alias: older API callers still send `caption_style`.
+# Nothing in the new renderer reads it, but keeping the symbol avoids
+# breaking `from clipforge.models import CaptionStyle` imports in third-party
+# code. Remove once all clients are on the new schema.
+class CaptionStyle(str, Enum):
+    bold_viral = "bold_viral"
+    clean_minimal = "clean_minimal"
+    highlight_keywords = "highlight_keywords"
+    subtle_professional = "subtle_professional"
+
+
+class CropMode(str, Enum):
+    center = "center"
+    # Reserved for future implementations. The API and models already accept
+    # these; the rendering pipeline falls back to center crop until the
+    # corresponding detectors are wired in.
+    face = "face"
+    smart = "smart"
+
+
+class ClipConfig(BaseModel):
+    aspect_ratio: AspectRatio = AspectRatio.vertical
+    clip_length: ClipLength = ClipLength.auto
+    caption_mode: CaptionMode = CaptionMode.normal
+    font_family: FontFamily = FontFamily.montserrat
+    caption_size: CaptionSize = CaptionSize.responsive_medium
+    caption_position: CaptionPosition = CaptionPosition.bottom
+    # When False the video is rendered without burned captions and a `.srt`
+    # file is written alongside it for external editing.
+    burn_captions: bool = True
+    crop_mode: CropMode = CropMode.center
+    # Legacy field — kept so older request bodies don't 422. Not consumed by
+    # the new captions pipeline.
+    caption_style: CaptionStyle | None = None
+
+    @property
+    def target_seconds(self) -> int | None:
+        """None for 'auto', else the fixed target in seconds."""
+        if self.clip_length == ClipLength.auto:
+            return None
+        return int(self.clip_length.value)
+
+    @property
+    def resolution(self) -> tuple[int, int]:
+        """(width, height) for the selected aspect ratio."""
+        return {
+            AspectRatio.vertical: (1080, 1920),
+            AspectRatio.square: (1080, 1080),
+            AspectRatio.landscape: (1920, 1080),
+        }[self.aspect_ratio]
+
+
+class LLMProvider(str, Enum):
+    openai = "openai"
+    anthropic = "anthropic"
+    heuristic = "heuristic"  # no LLM — keyword-only scoring
+
+
+class JobState(str, Enum):
+    queued = "queued"
+    extracting_audio = "extracting_audio"
+    transcribing = "transcribing"
+    segmenting = "segmenting"
+    scoring = "scoring"
+    rendering = "rendering"
+    done = "done"
+    error = "error"
+
+
+class Word(BaseModel):
+    start: float
+    end: float
+    text: str
+
+
+class TranscriptSegment(BaseModel):
+    """A Whisper-level segment (raw output, before our own grouping)."""
+    start: float
+    end: float
+    text: str
+    words: list[Word] = Field(default_factory=list)
+
+
+class Segment(BaseModel):
+    """A ClipForge-grouped segment: candidate clip (15–60s)."""
+    id: str
+    start: float
+    end: float
+    text: str
+    words: list[Word] = Field(default_factory=list)
+
+    @property
+    def duration(self) -> float:
+        return self.end - self.start
+
+
+class ClipScore(BaseModel):
+    id: str
+    score: float = Field(ge=0, le=100)
+    reasons: list[str] = Field(default_factory=list)
+    # Context-completeness verdict from the validator. When `standalone` is
+    # False the clip requires prior context to make sense and should be
+    # discarded before rendering. `completeness` (0–100) is a finer-grained
+    # rating of how self-contained the clip feels.
+    standalone: bool = True
+    completeness: float = Field(default=50.0, ge=0, le=100)
+
+
+class Clip(BaseModel):
+    id: str
+    start: float
+    end: float
+    text: str
+    score: float
+    reasons: list[str] = Field(default_factory=list)
+    preview_path: str | None = None
+    download_path: str | None = None
+    # Sidecar subtitle file (`.srt`). Written whenever `burn_captions=False`
+    # so the user can import the clip into another editor and keep the
+    # captions. None when captions were burned in directly.
+    subtitle_path: str | None = None
+    # Snapshot of the config used to render this clip, so a detail view can
+    # show "style used" and the regenerate endpoint knows the baseline.
+    config: ClipConfig | None = None
+
+
+class JobEvent(BaseModel):
+    ts: float
+    state: JobState
+    message: str = ""
+
+
+class Job(BaseModel):
+    id: str
+    state: JobState = JobState.queued
+    progress: float = 0.0
+    source_path: str
+    config: ClipConfig = Field(default_factory=ClipConfig)
+    events: list[JobEvent] = Field(default_factory=list)
+    transcript: list[TranscriptSegment] = Field(default_factory=list)
+    segments: list[Segment] = Field(default_factory=list)
+    clips: list[Clip] = Field(default_factory=list)
+    error: str | None = None
+
+
+class CreateJobRequest(BaseModel):
+    path: str
+    config: ClipConfig = Field(default_factory=ClipConfig)
+
+
+class UpdateSettingsRequest(BaseModel):
+    llm_provider: LLMProvider | None = None
+    openai_api_key: str | None = None
+    openai_model: str | None = None
+    anthropic_api_key: str | None = None
+    anthropic_model: str | None = None
+    whisper_model: str | None = None
