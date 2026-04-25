@@ -181,7 +181,7 @@ function KeyField({
           {label}
         </label>
         {hasStored && !value && (
-          <span className="text-[10px] uppercase tracking-wider text-accent">
+          <span className="text-[10px] uppercase tracking-wider text-text-muted">
             Key set ✓
           </span>
         )}

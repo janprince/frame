@@ -165,7 +165,7 @@ export function ClipDetail({
             {/* Toolbar: download actions live here, out of the restyle area */}
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
               <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-text-subtle">
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                <span className="h-1.5 w-1.5 rounded-full bg-text-subtle" />
                 Score {Math.round(clip.score)}
               </span>
               <div className="flex gap-1">
@@ -219,7 +219,7 @@ export function ClipDetail({
             {clip.reasons.length > 0 && (
               <div className="space-y-2 rounded-md border border-border bg-bg p-3">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-text-subtle">
-                  <Sparkles className="h-3 w-3 text-accent" />
+                  <Sparkles className="h-3 w-3" strokeWidth={1.6} />
                   Why this clip
                 </div>
                 <ul className="space-y-1 text-[13px] text-text">
@@ -251,7 +251,9 @@ export function ClipDetail({
                   Restyle
                 </span>
                 {dirty && (
-                  <span className="text-[11px] text-accent">unsaved change</span>
+                  <span className="text-[11px] text-text-muted">
+                    unsaved change
+                  </span>
                 )}
               </div>
 

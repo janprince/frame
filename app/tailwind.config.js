@@ -3,19 +3,22 @@ export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      // Apple system stack — SF Pro Text on macOS, falls through to BlinkMac
+      // and system-ui everywhere else. No bundled webfont; SF renders best
+      // when the OS supplies it directly.
       fontFamily: {
         sans: [
-          "Inter",
-          "InterVariable",
           "-apple-system",
           "BlinkMacSystemFont",
           "SF Pro Text",
+          "SF Pro",
           "system-ui",
+          "Helvetica Neue",
           "sans-serif",
         ],
         mono: [
           "ui-monospace",
-          "SFMono-Regular",
+          "SF Mono",
           "Menlo",
           "monospace",
         ],
@@ -30,9 +33,12 @@ export default {
         text: "hsl(0 0% 98%)",
         "text-muted": "hsl(240 5% 65%)",
         "text-subtle": "hsl(240 5% 45%)",
-        accent: "hsl(262 83% 66%)",
-        "accent-hover": "hsl(262 83% 72%)",
-        "accent-soft": "hsl(262 83% 66% / 0.14)",
+        // "accent" is a misnomer now — kept only so existing class names
+        // resolve. The palette is monochrome: primary actions use a near-
+        // white fill, "selected" surfaces use a light white tint.
+        accent: "hsl(0 0% 92%)",
+        "accent-hover": "hsl(0 0% 100%)",
+        "accent-soft": "rgb(255 255 255 / 0.07)",
         success: "hsl(152 60% 50%)",
         error: "hsl(358 75% 60%)",
       },
@@ -53,8 +59,9 @@ export default {
           "100%": { backgroundPosition: "200% 0" },
         },
         pulseHalo: {
-          "0%, 100%": { boxShadow: "0 0 0 0 hsl(262 83% 66% / 0.35)" },
-          "50%": { boxShadow: "0 0 0 8px hsl(262 83% 66% / 0)" },
+          // Neutral halo — same effect, just monochrome.
+          "0%, 100%": { boxShadow: "0 0 0 0 rgb(255 255 255 / 0.18)" },
+          "50%": { boxShadow: "0 0 0 8px rgb(255 255 255 / 0)" },
         },
       },
       animation: {

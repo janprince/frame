@@ -72,7 +72,7 @@ export function ClipCard({ jobId, idx, clip, aspect = "9:16", onOpen }: Props) {
             {fmtTime(clip.start)} – {fmtTime(clip.end)}
           </span>
           <span className="flex items-center gap-1.5 text-text-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+            <span className="h-1.5 w-1.5 rounded-full bg-text-subtle" />
             {Math.round(clip.score)}
           </span>
         </div>

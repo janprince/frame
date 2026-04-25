@@ -57,18 +57,19 @@ export function Dropzone({ onFile, disabled }: Props) {
         "group relative flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-8 py-14 transition-all",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
         hover
-          ? // drag-over: solid accent border, softly tinted bg, slight lift
-            "border-solid border-accent bg-accent-soft scale-[1.005] shadow-md"
-          : // idle + hover: dashed, lifts on mouse-hover
-            "border-border-strong bg-panel hover:border-accent/60 hover:bg-hover",
+          ? // drag-over: solid white-ish border, softly tinted bg, slight lift
+            "border-solid border-text/60 bg-accent-soft scale-[1.005] shadow-md"
+          : // idle + hover: dashed, brightens on mouse-hover
+            "border-border-strong bg-panel hover:border-text/30 hover:bg-hover",
         disabled && "cursor-not-allowed opacity-50",
       )}
     >
       <UploadCloud
         className={cn(
           "h-7 w-7 transition-colors",
-          hover ? "text-accent" : "text-text-subtle group-hover:text-accent",
+          hover ? "text-text" : "text-text-subtle group-hover:text-text",
         )}
+        strokeWidth={1.6}
       />
       <div className="text-base font-medium text-text">Drop a video</div>
       <div className="text-[13px] text-text-muted">or click to choose</div>
