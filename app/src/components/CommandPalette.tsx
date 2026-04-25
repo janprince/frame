@@ -9,7 +9,12 @@
  * scale we're at and keeps the runtime tiny.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CornerDownLeft, Plus, Search, type LucideIcon } from "lucide-react";
+import {
+  ArrowElbowDownLeft,
+  Plus,
+  MagnifyingGlass,
+  type Icon,
+} from "@phosphor-icons/react";
 import {
   Dialog,
   DialogContent,
@@ -22,8 +27,8 @@ export interface PaletteCommand {
   id: string;
   label: string;
   hint?: string;
-  /** Lucide icon component, rendered at 14px. */
-  icon: LucideIcon;
+  /** Phosphor icon component, rendered at 14px. */
+  icon: Icon;
   run: () => void;
 }
 
@@ -69,7 +74,7 @@ export function CommandPalette({
         id: `recent:${r.id}`,
         label: r.label,
         hint: "Open recent",
-        icon: Search,
+        icon: MagnifyingGlass,
         run: () => {
           onOpenChange(false);
           onSelectRecent(r.id);
@@ -109,7 +114,7 @@ export function CommandPalette({
       <DialogContent className="max-w-xl rounded-xl border-border bg-panel p-0">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-text-subtle" strokeWidth={1.6} />
+          <MagnifyingGlass className="h-3.5 w-3.5 shrink-0 text-text-subtle" />
           <input
             ref={inputRef}
             value={query}
@@ -141,7 +146,6 @@ export function CommandPalette({
                     "h-3.5 w-3.5 shrink-0",
                     i === selected ? "text-text" : "text-text-subtle",
                   )}
-                  strokeWidth={1.6}
                 />
                 <div className="flex-1 truncate">
                   <div className="truncate text-[13px] text-text">
@@ -154,10 +158,7 @@ export function CommandPalette({
                   )}
                 </div>
                 {i === selected && (
-                  <CornerDownLeft
-                    className="h-3 w-3 text-text-subtle"
-                    strokeWidth={1.6}
-                  />
+                  <ArrowElbowDownLeft className="h-3 w-3 text-text-subtle" />
                 )}
               </button>
             ))

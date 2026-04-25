@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { Sparkle, FileVideo, CircleNotch } from "@phosphor-icons/react";
 import { Dropzone } from "@/components/Dropzone";
 import { OutputConfigPanel } from "@/components/OutputConfigPanel";
 import { Button } from "@/components/ui/button";
@@ -77,10 +78,21 @@ export function UploadPage({ onJobStarted }: Props) {
             onClick={() => setPath(null)}
             disabled={starting}
           >
+            <FileVideo className="h-3.5 w-3.5" />
             Change file
           </Button>
           <Button onClick={start} disabled={starting}>
-            {starting ? "Starting…" : "Generate clips"}
+            {starting ? (
+              <>
+                <CircleNotch className="h-3.5 w-3.5 animate-spin" weight="bold" />
+                Starting…
+              </>
+            ) : (
+              <>
+                <Sparkle className="h-3.5 w-3.5" weight="fill" />
+                Generate clips
+              </>
+            )}
           </Button>
         </div>
       </div>

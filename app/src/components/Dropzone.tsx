@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { UploadCloud } from "lucide-react";
+import { CloudArrowUp } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -64,12 +64,11 @@ export function Dropzone({ onFile, disabled }: Props) {
         disabled && "cursor-not-allowed opacity-50",
       )}
     >
-      <UploadCloud
+      <CloudArrowUp
         className={cn(
           "h-7 w-7 transition-colors",
           hover ? "text-text" : "text-text-subtle group-hover:text-text",
         )}
-        strokeWidth={1.6}
       />
       <div className="text-base font-medium text-text">Drop a video</div>
       <div className="text-[13px] text-text-muted">or click to choose</div>

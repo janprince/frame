@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Plus } from "@phosphor-icons/react";
 import {
   DEFAULT_CONFIG,
   getJob,
@@ -105,6 +106,7 @@ export function ProcessingPage({ jobId, onNew }: Props) {
           <p className="text-[13px] text-text-subtle">Job {jobId}</p>
         </div>
         <Button variant="secondary" onClick={onNew}>
+          <Plus className="h-3.5 w-3.5" weight="bold" />
           New clip
         </Button>
       </header>

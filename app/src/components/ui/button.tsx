@@ -7,7 +7,7 @@ const buttonVariants = cva(
   // Base: tight layout, refined focus ring with bg-coloured offset so it
   // reads cleanly on the dark canvas. `active:translate` adds a subtle
   // press feel without being gimmicky.
-  "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-[color,background-color,border-color,box-shadow,transform,filter] " +
+  "inline-flex items-center justify-center gap-1.5 rounded-md text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,transform,filter] " +
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg " +
     "disabled:pointer-events-none disabled:opacity-50 " +
     "active:translate-y-[1px] active:brightness-95",
@@ -26,10 +26,10 @@ const buttonVariants = cva(
           "border border-border-strong bg-transparent text-text hover:bg-hover",
       },
       size: {
-        default: "h-9 px-4",
-        sm: "h-8 px-3 text-xs",
-        lg: "h-10 px-5",
-        icon: "h-9 w-9",
+        default: "h-8 px-3.5",
+        sm: "h-7 px-2.5 text-[12px]",
+        lg: "h-9 px-4",
+        icon: "h-8 w-8",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

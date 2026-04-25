@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { CaretDown } from "@phosphor-icons/react";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import {
   type AspectRatio,
@@ -118,7 +118,7 @@ export function OutputConfigPanel({ value, onChange, disabled }: Props) {
             onClick={() => setAdvanced((s) => !s)}
             className="mx-3 flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-text-subtle hover:text-text-muted"
           >
-            <ChevronDown
+            <CaretDown
               className={cn("h-3 w-3 transition-transform", advanced && "rotate-180")}
             />
             Advanced

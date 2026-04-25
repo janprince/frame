@@ -28,7 +28,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
-import { PanelLeft, Settings as SettingsIcon } from "lucide-react";
+import { SidebarSimple, Gear } from "@phosphor-icons/react";
 import { UploadPage } from "@/pages/UploadPage";
 import { ProcessingPage } from "@/pages/ProcessingPage";
 import { SettingsDialog } from "@/components/SettingsDialog";
@@ -124,7 +124,7 @@ export default function App() {
           <SettingsDialog
             trigger={
               <SidebarBottomButton label="Settings">
-                <SettingsIcon className="h-4 w-4" strokeWidth={1.6} />
+                <Gear className="h-3.5 w-3.5" />
                 <span className="text-[13px] font-medium">Settings</span>
               </SidebarBottomButton>
             }
@@ -177,7 +177,7 @@ export default function App() {
           height: SIDEBAR_TOGGLE_SIZE,
         }}
       >
-        <PanelLeft className="h-3.5 w-3.5" strokeWidth={1.6} />
+        <SidebarSimple className="h-3.5 w-3.5" />
       </button>
 
       <CommandPalette
@@ -213,7 +213,7 @@ const SidebarBottomButton = forwardRef<
     aria-label={label}
     title={label}
     className={cn(
-      "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-text-muted hover:bg-hover hover:text-text",
+      "flex h-7 w-full items-center gap-2 rounded-md px-2 text-text-muted hover:bg-hover hover:text-text",
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
       className,
     )}

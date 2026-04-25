@@ -24,7 +24,13 @@
  * Iconography is Lucide (outline, ~1.6 stroke, 14–16px). Active state is a
  * soft white tint — never a coloured pill or stripe.
  */
-import { Plus, Search, Scissors, Type, type LucideIcon } from "lucide-react";
+import {
+  Plus,
+  MagnifyingGlass,
+  Scissors,
+  TextT,
+  type Icon,
+} from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { TITLEBAR_HEIGHT } from "@/lib/windowChrome";
 import type { ReactNode } from "react";
@@ -41,7 +47,7 @@ export type ToolId = "clips" | "captions";
 interface ToolDef {
   id: ToolId;
   label: string;
-  icon: LucideIcon;
+  icon: Icon;
   /** "soon" tools render disabled with a small badge. */
   status: "active" | "soon";
 }
@@ -50,7 +56,7 @@ interface ToolDef {
 // a sidebar item, hover/active states, and keyboard navigation.
 const TOOLS: readonly ToolDef[] = [
   { id: "clips", label: "Clip Generator", icon: Scissors, status: "active" },
-  { id: "captions", label: "Captions", icon: Type, status: "soon" },
+  { id: "captions", label: "Captions", icon: TextT, status: "soon" },
 ];
 
 interface SidebarProps {
@@ -117,7 +123,7 @@ export function Sidebar({
           emphasis
         />
         <SidebarItem
-          icon={Search}
+          icon={MagnifyingGlass}
           label="Search"
           onClick={onSearch}
           keyHint="⌘K"
@@ -174,7 +180,7 @@ export function Sidebar({
 // ---------------------------------------------------------------------------
 
 interface SidebarItemProps {
-  icon: LucideIcon;
+  icon: Icon;
   label: string;
   active?: boolean;
   disabled?: boolean;
@@ -185,7 +191,7 @@ interface SidebarItemProps {
 }
 
 function SidebarItem({
-  icon: Icon,
+  icon: ItemIcon,
   label,
   active,
   disabled,
@@ -201,7 +207,7 @@ function SidebarItem({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "group flex h-8 w-full items-center justify-start gap-2.5 rounded-md px-2 transition-colors",
+        "group flex h-7 w-full items-center justify-start gap-2 rounded-md px-2 transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
         active
           ? "bg-accent-soft text-text"
@@ -211,7 +217,7 @@ function SidebarItem({
         emphasis && !active && !disabled && "text-text",
       )}
     >
-      <Icon className="h-4 w-4 shrink-0 text-current" strokeWidth={1.6} />
+      <ItemIcon className="h-3.5 w-3.5 shrink-0 text-current" />
       <span className="flex-1 truncate text-left text-[13px] font-medium">
         {label}
       </span>
@@ -270,14 +276,14 @@ function RecentItem({
       onClick={onClick}
       title={entry.label}
       className={cn(
-        "flex h-7 items-center justify-between gap-2 rounded-md px-2 transition-colors",
+        "flex h-6 items-center justify-between gap-2 rounded-md px-2 transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
         active
           ? "bg-hover text-text"
           : "text-text-muted hover:bg-hover hover:text-text",
       )}
     >
-      <span className="flex-1 truncate text-left text-[12.5px]">
+      <span className="flex-1 truncate text-left text-[12px]">
         {entry.label}
       </span>
       <span className="shrink-0 text-[10px] text-text-subtle">

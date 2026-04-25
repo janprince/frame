@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Play } from "lucide-react";
+import { Play } from "@phosphor-icons/react";
 import { clipFileUrl, type AspectRatio, type Clip } from "@/lib/api";
 import { cn, fmtTime } from "@/lib/utils";
 
@@ -63,7 +63,7 @@ export function ClipCard({ jobId, idx, clip, aspect = "9:16", onOpen }: Props) {
           thumbnail — the user is trying to evaluate the image, not the UI.
         */}
         <div className="pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-bg/70 text-text opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
-          <Play className="h-3 w-3 translate-x-[1px]" />
+          <Play className="h-3 w-3 translate-x-[1px]" weight="fill" />
         </div>
       </div>
       <div className="space-y-1.5 p-3">

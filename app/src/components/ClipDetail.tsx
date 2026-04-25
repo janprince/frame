@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { Download, FileText, RefreshCw, Sparkles } from "lucide-react";
+import {
+  DownloadSimple,
+  FileText,
+  ArrowsClockwise,
+  Sparkle,
+} from "@phosphor-icons/react";
 import {
   Dialog,
   DialogContent,
@@ -175,7 +180,7 @@ export function ClipDetail({
                   onClick={handleDownloadVideo}
                   title="Download video"
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <DownloadSimple className="h-3.5 w-3.5" />
                   Video
                 </Button>
                 <Button
@@ -219,7 +224,7 @@ export function ClipDetail({
             {clip.reasons.length > 0 && (
               <div className="space-y-2 rounded-md border border-border bg-bg p-3">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-text-subtle">
-                  <Sparkles className="h-3 w-3" strokeWidth={1.6} />
+                  <Sparkle className="h-3 w-3" weight="fill" />
                   Why this clip
                 </div>
                 <ul className="space-y-1 text-[13px] text-text">
@@ -290,7 +295,7 @@ export function ClipDetail({
                 onClick={handleRegenerate}
                 disabled={!dirty || regenerating}
               >
-                <RefreshCw
+                <ArrowsClockwise
                   className={cn("h-3.5 w-3.5", regenerating && "animate-spin")}
                 />
                 {regenerating ? "Rendering…" : "Regenerate"}

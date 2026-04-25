@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Settings as SettingsIcon } from "lucide-react";
+import { Gear, Check } from "@phosphor-icons/react";
 import {
   Dialog,
   DialogContent,
@@ -89,7 +89,7 @@ export function SettingsDialog({ trigger }: SettingsDialogProps = {}) {
       <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="ghost" size="icon" aria-label="Settings">
-            <SettingsIcon className="h-4 w-4" />
+            <Gear className="h-3.5 w-3.5" />
           </Button>
         )}
       </DialogTrigger>
@@ -153,7 +153,16 @@ export function SettingsDialog({ trigger }: SettingsDialogProps = {}) {
             Cancel
           </Button>
           <Button onClick={save} disabled={saving || needsKey}>
-            {saved ? "Saved ✓" : saving ? "Saving…" : "Save"}
+            {saved ? (
+              <>
+                <Check className="h-3.5 w-3.5" weight="bold" />
+                Saved
+              </>
+            ) : saving ? (
+              "Saving…"
+            ) : (
+              "Save"
+            )}
           </Button>
         </div>
       </DialogContent>
