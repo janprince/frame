@@ -1,27 +1,32 @@
 /*
  * Premium sidebar — three-section nav (Primary / Tools / Recent) with a
- * persistent collapse toggle, scalable Tools array, and an in-session
- * Recent list. Designed so adding a new top-level tool is a one-line
- * change to the `TOOLS` array; nothing else moves.
+ * scalable Tools array and an in-session Recent list. Designed so adding a
+ * new top-level tool is a one-line change to the `TOOLS` array; nothing
+ * else moves.
+ *
+ * Visual treatment:
+ *   - Lighter than the main canvas, with a subtle top→bottom darken and a
+ *     soft top-left ambient highlight to fake macOS NSVisualEffectView
+ *     vibrancy without enabling Tauri window transparency.
+ *   - Right edge: 1px hairline.
+ *
+ * Show / hide:
+ *   - Owns its width transition only — `open` toggles between 240px and
+ *     0px. The toggle button itself lives in `App.tsx` so it can stay put
+ *     when the sidebar collapses (Codex / Notion pattern).
  *
  * Layout responsibilities:
- *   - Owns its own width transition (w-60 / w-14).
- *   - Does NOT carry `data-tauri-drag-region` — the parent shell's
- *     top strip handles dragging. Buttons in here must remain clickable.
+ *   - The top inset is `data-tauri-drag-region` so the user can drag the
+ *     window from the area surrounding the macOS traffic lights.
+ *   - The sidebar itself MUST NOT be a drag region — clicks on its rows
+ *     have to register.
  *
- * Iconography is Lucide (outline, 16px, 1.5 stroke). Active state is a
- * subtle accent-soft fill — never a hard pill or coloured stripe.
+ * Iconography is Lucide (outline, ~1.6 stroke, 14–16px). Active state is a
+ * soft white tint — never a coloured pill or stripe.
  */
-import {
-  ChevronsLeft,
-  ChevronsRight,
-  Plus,
-  Search,
-  Scissors,
-  Type,
-  type LucideIcon,
-} from "lucide-react";
+import { Plus, Search, Scissors, Type, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { TITLEBAR_HEIGHT } from "@/lib/windowChrome";
 import type { ReactNode } from "react";
 
 export interface RecentEntry {
@@ -49,9 +54,7 @@ const TOOLS: readonly ToolDef[] = [
 ];
 
 interface SidebarProps {
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
-  /** Currently active tool — drives the active-state highlight. */
+  open: boolean;
   activeTool: ToolId;
   onSelectTool: (tool: ToolId) => void;
   recents: RecentEntry[];
@@ -65,8 +68,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({
-  collapsed,
-  onToggleCollapsed,
+  open,
   activeTool,
   onSelectTool,
   recents,
@@ -79,93 +81,88 @@ export function Sidebar({
   return (
     <aside
       aria-label="Primary navigation"
+      aria-hidden={!open}
       style={{
-        // Faint vertical gradient for depth — softer than a flat panel and
-        // pairs naturally with the macOS overlay traffic-light region.
-        backgroundImage:
-          "linear-gradient(180deg, hsl(240 5% 9% / 0.55) 0%, hsl(240 5% 9% / 0.32) 100%)",
+        // Two-layer fake-vibrancy. The radial in the top-left mimics the
+        // ambient backlight that NSVisualEffectView produces in real macOS
+        // sidebars; the linear underneath provides the lighter base value.
+        backgroundImage: [
+          "radial-gradient(at 0% 0%, rgb(255 255 255 / 0.05) 0%, transparent 55%)",
+          "linear-gradient(180deg, hsl(240 5% 14%) 0%, hsl(240 5% 11%) 100%)",
+        ].join(", "),
       }}
       className={cn(
-        "relative flex shrink-0 flex-col gap-1 border-r border-border/60 px-2 pb-3 pt-2 transition-[width] duration-200 ease-out",
-        collapsed ? "w-14" : "w-60",
+        "relative flex shrink-0 flex-col overflow-hidden border-r border-border/80 transition-[width] duration-200 ease-out",
+        open ? "w-60" : "w-0 border-r-0",
       )}
     >
-      {/* --- Primary actions ---------------------------------------- */}
-      <SidebarItem
-        icon={Plus}
-        label="New project"
-        collapsed={collapsed}
-        onClick={onNewProject}
-        emphasis
-      />
-      <SidebarItem
-        icon={Search}
-        label="Search"
-        collapsed={collapsed}
-        onClick={onSearch}
-        keyHint="⌘K"
+      {/*
+        The top inset reserves space for the macOS traffic lights and
+        the App-level toggle button that overlays this region. We make it
+        a `data-tauri-drag-region` so the user can drag the window from
+        empty space here.
+      */}
+      <div
+        data-tauri-drag-region
+        className="shrink-0"
+        style={{ height: TITLEBAR_HEIGHT }}
       />
 
-      {/* --- Tools ------------------------------------------------- */}
-      <SidebarSection title="Tools" collapsed={collapsed}>
-        {TOOLS.map((tool) => (
-          <SidebarItem
-            key={tool.id}
-            icon={tool.icon}
-            label={tool.label}
-            collapsed={collapsed}
-            active={tool.status === "active" && activeTool === tool.id}
-            disabled={tool.status === "soon"}
-            badge={tool.status === "soon" ? "Soon" : undefined}
-            onClick={
-              tool.status === "active" ? () => onSelectTool(tool.id) : undefined
-            }
-          />
-        ))}
-      </SidebarSection>
+      <div className="flex flex-1 flex-col gap-1 overflow-hidden px-2 pb-3 pt-1">
+        {/* --- Primary actions ------------------------------------- */}
+        <SidebarItem
+          icon={Plus}
+          label="New project"
+          onClick={onNewProject}
+          emphasis
+        />
+        <SidebarItem
+          icon={Search}
+          label="Search"
+          onClick={onSearch}
+          keyHint="⌘K"
+        />
 
-      {/* --- Recent (in-session) ----------------------------------- */}
-      {!collapsed && recents.length > 0 && (
-        <SidebarSection title="Recent" collapsed={false}>
-          <div className="flex flex-col gap-0.5 overflow-y-auto pr-0.5">
-            {recents.map((r) => (
-              <RecentItem
-                key={r.id}
-                entry={r}
-                active={activeRecentId === r.id}
-                onClick={() => onSelectRecent(r.id)}
-              />
-            ))}
-          </div>
+        {/* --- Tools --------------------------------------------- */}
+        <SidebarSection title="Tools">
+          {TOOLS.map((tool) => (
+            <SidebarItem
+              key={tool.id}
+              icon={tool.icon}
+              label={tool.label}
+              active={tool.status === "active" && activeTool === tool.id}
+              disabled={tool.status === "soon"}
+              badge={tool.status === "soon" ? "Soon" : undefined}
+              onClick={
+                tool.status === "active"
+                  ? () => onSelectTool(tool.id)
+                  : undefined
+              }
+            />
+          ))}
         </SidebarSection>
-      )}
 
-      {/* Spacer */}
-      <div className="flex-1" />
+        {/* --- Recent (in-session) ------------------------------- */}
+        {recents.length > 0 && (
+          <SidebarSection title="Recent">
+            <div className="flex flex-col gap-0.5 overflow-y-auto pr-0.5">
+              {recents.map((r) => (
+                <RecentItem
+                  key={r.id}
+                  entry={r}
+                  active={activeRecentId === r.id}
+                  onClick={() => onSelectRecent(r.id)}
+                />
+              ))}
+            </div>
+          </SidebarSection>
+        )}
 
-      {/* --- Bottom: collapse toggle + settings -------------------- */}
-      <div className="flex flex-col gap-1 border-t border-border/60 pt-2">
-        <button
-          type="button"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={collapsed ? "Expand" : "Collapse"}
-          onClick={onToggleCollapsed}
-          className={cn(
-            "flex h-8 items-center gap-2.5 rounded-md px-2 text-text-subtle hover:bg-hover hover:text-text-muted",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-            collapsed ? "justify-center" : "justify-start",
-          )}
-        >
-          {collapsed ? (
-            <ChevronsRight className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronsLeft className="h-3.5 w-3.5" />
-          )}
-          {!collapsed && (
-            <span className="text-[12px] font-medium">Collapse</span>
-          )}
-        </button>
-        {settingsTrigger}
+        {/* Spacer pushes Settings to the bottom. */}
+        <div className="flex-1" />
+
+        {/* --- Bottom: settings ---------------------------------- */}
+        <div className="pt-2">{settingsTrigger}</div>
       </div>
     </aside>
   );
@@ -179,7 +176,6 @@ export function Sidebar({
 interface SidebarItemProps {
   icon: LucideIcon;
   label: string;
-  collapsed: boolean;
   active?: boolean;
   disabled?: boolean;
   emphasis?: boolean;
@@ -191,7 +187,6 @@ interface SidebarItemProps {
 function SidebarItem({
   icon: Icon,
   label,
-  collapsed,
   active,
   disabled,
   emphasis,
@@ -203,14 +198,11 @@ function SidebarItem({
     <button
       type="button"
       aria-label={label}
-      // Native tooltip — useful when collapsed and harmless when expanded.
-      title={collapsed ? label : undefined}
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "group flex h-8 items-center gap-2.5 rounded-md px-2 transition-colors",
+        "group flex h-8 w-full items-center justify-start gap-2.5 rounded-md px-2 transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-        collapsed ? "w-full justify-center" : "w-full justify-start",
         active
           ? "bg-accent-soft text-text"
           : disabled
@@ -219,21 +211,16 @@ function SidebarItem({
         emphasis && !active && !disabled && "text-text",
       )}
     >
-      <Icon
-        className={cn("h-4 w-4 shrink-0 text-current")}
-        strokeWidth={1.6}
-      />
-      {!collapsed && (
-        <span className="flex-1 truncate text-left text-[13px] font-medium">
-          {label}
-        </span>
-      )}
-      {!collapsed && badge && (
+      <Icon className="h-4 w-4 shrink-0 text-current" strokeWidth={1.6} />
+      <span className="flex-1 truncate text-left text-[13px] font-medium">
+        {label}
+      </span>
+      {badge && (
         <span className="rounded-sm bg-border px-1.5 py-px text-[9px] font-semibold uppercase tracking-wider text-text-subtle">
           {badge}
         </span>
       )}
-      {!collapsed && keyHint && !badge && (
+      {keyHint && !badge && (
         <span className="rounded-sm border border-border-strong bg-bg px-1.5 py-px font-mono text-[10px] text-text-subtle">
           {keyHint}
         </span>
@@ -243,26 +230,21 @@ function SidebarItem({
 }
 
 // ---------------------------------------------------------------------------
-// SidebarSection — a labelled group. Header hides when collapsed; the items
-// underneath stay (so the icons still appear, just unlabelled).
+// SidebarSection — a labelled group.
 // ---------------------------------------------------------------------------
 
 function SidebarSection({
   title,
-  collapsed,
   children,
 }: {
   title: string;
-  collapsed: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={cn("flex flex-col gap-1", collapsed ? "mt-3" : "mt-4")}>
-      {!collapsed && (
-        <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-subtle">
-          {title}
-        </div>
-      )}
+    <div className="mt-4 flex flex-col gap-1">
+      <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-subtle">
+        {title}
+      </div>
       {children}
     </div>
   );

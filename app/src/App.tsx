@@ -1,17 +1,24 @@
 /*
  * App shell.
  *
- * Three-zone layout:
- *   1. Top strip — full-width, draggable, holds the macOS traffic-light slot
- *      and (optionally in future) inline status pills. Carries
- *      `data-tauri-drag-region`; nothing else does.
- *   2. Sidebar — collapsible, sectioned navigation.
- *   3. Main — current page (Upload or Processing).
+ * Layout:
+ *   - The sidebar's glassy background extends to the very top of the
+ *     window — the macOS traffic lights overlay it. The sidebar's own top
+ *     inset reserves space for them.
+ *   - The sidebar toggle is *not* inside the sidebar. It's an
+ *     absolute-positioned button anchored to the window's top-left, just
+ *     to the right of the traffic-light cluster. It stays put whether the
+ *     sidebar is open (240px) or fully hidden (0px), matching Codex /
+ *     Notion / Mail.app conventions.
+ *   - "Collapsed" means *fully hidden* — no narrow rail. To start a new
+ *     project or open Settings while the sidebar is hidden, the user opens
+ *     the sidebar with the toggle (or Cmd+B).
  *
- * The detail-panel "third column" called out in the brief is plumbed via
- * the layout grid (it just collapses to 0 when there's no detail). We use
- * `<ClipDetail>` as a modal today, so the detail rail stays unused; when
- * we move it inline this is the slot it occupies.
+ * State:
+ *   - `jobId`         null on the upload view, set on the processing view
+ *   - `recents`       in-session list of started jobs (capped)
+ *   - `sidebarOpen`   sidebar visibility, persisted in localStorage
+ *   - `paletteOpen`   ⌘K command-palette toggle
  */
 import {
   forwardRef,
@@ -21,7 +28,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
-import { Settings as SettingsIcon } from "lucide-react";
+import { PanelLeft, Settings as SettingsIcon } from "lucide-react";
 import { UploadPage } from "@/pages/UploadPage";
 import { ProcessingPage } from "@/pages/ProcessingPage";
 import { SettingsDialog } from "@/components/SettingsDialog";
@@ -32,36 +39,47 @@ import {
   type ToolId,
 } from "@/components/sidebar/Sidebar";
 import { cn } from "@/lib/utils";
+import {
+  SIDEBAR_TOGGLE_LEFT,
+  SIDEBAR_TOGGLE_SIZE,
+  SIDEBAR_TOGGLE_TOP,
+  TITLEBAR_HEIGHT,
+} from "@/lib/windowChrome";
 
-const COLLAPSED_KEY = "clipforge.sidebar.collapsed";
+const SIDEBAR_OPEN_KEY = "clipforge.sidebar.open";
 const RECENTS_MAX = 12;
 
 export default function App() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [recents, setRecents] = useState<RecentEntry[]>([]);
-  const [collapsed, setCollapsed] = useState<boolean>(() => {
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(COLLAPSED_KEY) === "1";
+      const v = localStorage.getItem(SIDEBAR_OPEN_KEY);
+      return v === null ? true : v === "1";
     } catch {
-      return false;
+      return true;
     }
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
     try {
-      localStorage.setItem(COLLAPSED_KEY, collapsed ? "1" : "0");
+      localStorage.setItem(SIDEBAR_OPEN_KEY, sidebarOpen ? "1" : "0");
     } catch {
-      // Ignore — private mode / disabled storage is non-fatal.
+      // Private mode / disabled storage — non-fatal.
     }
-  }, [collapsed]);
+  }, [sidebarOpen]);
 
-  // Cmd/Ctrl+K opens the palette from anywhere.
+  // Global shortcuts: ⌘K palette, ⌘B sidebar toggle.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((s) => !s);
+      } else if (mod && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        setSidebarOpen((s) => !s);
       } else if (e.key === "Escape" && paletteOpen) {
         setPaletteOpen(false);
       }
@@ -70,8 +88,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [paletteOpen]);
 
-  // Push a job into the in-session recents list. Newest first, capped, and
-  // dedupes by id (a re-tap of the same file shouldn't double up).
+  // Push a job into the in-session recents list.
   const handleJobStarted = useCallback((id: string, sourcePath: string) => {
     const label = sourcePath.split("/").pop() || sourcePath;
     setRecents((prev) => {
@@ -93,60 +110,75 @@ export default function App() {
   const activeTool: ToolId = "clips";
 
   return (
-    <div className="flex h-full flex-col bg-bg">
-      {/*
-        Top strip — the only `data-tauri-drag-region` surface. Sits above
-        BOTH the sidebar and the main column so traffic lights are
-        positioned correctly and the lights' bg matches the canvas.
-      */}
-      <header
-        data-tauri-drag-region
-        className="flex h-12 shrink-0 items-center justify-end pr-3"
+    <div className="relative flex h-full bg-bg">
+      <Sidebar
+        open={sidebarOpen}
+        activeTool={activeTool}
+        onSelectTool={handleSelectTool}
+        recents={recents}
+        activeRecentId={jobId}
+        onSelectRecent={handleSelectRecent}
+        onNewProject={handleNewProject}
+        onSearch={() => setPaletteOpen(true)}
+        settingsTrigger={
+          <SettingsDialog
+            trigger={
+              <SidebarBottomButton label="Settings">
+                <SettingsIcon className="h-4 w-4" strokeWidth={1.6} />
+                <span className="text-[13px] font-medium">Settings</span>
+              </SidebarBottomButton>
+            }
+          />
+        }
       />
 
-      <div className="flex min-h-0 flex-1">
-        <Sidebar
-          collapsed={collapsed}
-          onToggleCollapsed={() => setCollapsed((s) => !s)}
-          activeTool={activeTool}
-          onSelectTool={handleSelectTool}
-          recents={recents}
-          activeRecentId={jobId}
-          onSelectRecent={handleSelectRecent}
-          onNewProject={handleNewProject}
-          onSearch={() => setPaletteOpen(true)}
-          settingsTrigger={
-            <SettingsDialog
-              trigger={
-                <SidebarBottomButton
-                  label="Settings"
-                  className={cn(collapsed ? "justify-center" : "justify-start")}
-                >
-                  <SettingsIcon className="h-4 w-4" strokeWidth={1.6} />
-                  {!collapsed && (
-                    <span className="text-[13px] font-medium">Settings</span>
-                  )}
-                </SidebarBottomButton>
-              }
-            />
-          }
-        />
-
+      <main className="flex min-w-0 flex-1 flex-col bg-bg">
         {/*
-          Main content. Subtle inner shadow on the left edge separates it
-          from the sidebar without a hard line; works on both expanded and
-          collapsed states.
+          Main-column drag strip — same height as the sidebar's top inset so
+          everything aligns. This is where the toggle button sits visually,
+          but the button itself is absolute-positioned at the App-level so
+          it stays put when the sidebar opens/closes.
         */}
-        <main className="flex min-w-0 flex-1 flex-col bg-bg">
-          <div className="flex-1 overflow-y-auto">
-            {jobId ? (
-              <ProcessingPage jobId={jobId} onNew={() => setJobId(null)} />
-            ) : (
-              <UploadPage onJobStarted={handleJobStarted} />
-            )}
-          </div>
-        </main>
-      </div>
+        <div
+          data-tauri-drag-region
+          className="shrink-0"
+          style={{ height: TITLEBAR_HEIGHT }}
+        />
+        <div className="flex-1 overflow-y-auto">
+          {jobId ? (
+            <ProcessingPage jobId={jobId} onNew={() => setJobId(null)} />
+          ) : (
+            <UploadPage onJobStarted={handleJobStarted} />
+          )}
+        </div>
+      </main>
+
+      {/*
+        Floating sidebar toggle — anchored to the window's top-left, just
+        right of the traffic-light cluster. The button's center sits on the
+        same y-axis as the macOS traffic lights, so it
+        reads as "part of the title bar" without being one.
+      */}
+      <button
+        type="button"
+        aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+        title={sidebarOpen ? "Hide sidebar  ⌘B" : "Show sidebar  ⌘B"}
+        onClick={() => setSidebarOpen((s) => !s)}
+        className={cn(
+          "absolute z-30 flex items-center justify-center rounded-md text-text-muted",
+          "hover:bg-hover hover:text-text",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+          sidebarOpen && "text-text-muted",
+        )}
+        style={{
+          left: SIDEBAR_TOGGLE_LEFT,
+          top: SIDEBAR_TOGGLE_TOP,
+          width: SIDEBAR_TOGGLE_SIZE,
+          height: SIDEBAR_TOGGLE_SIZE,
+        }}
+      >
+        <PanelLeft className="h-3.5 w-3.5" strokeWidth={1.6} />
+      </button>
 
       <CommandPalette
         open={paletteOpen}
@@ -160,9 +192,9 @@ export default function App() {
 }
 
 // ---------------------------------------------------------------------------
-// SidebarBottomButton — used by the Settings dialog trigger so it visually
-// matches the Collapse button below it. forwardRef because Radix's
-// `DialogTrigger asChild` mounts it as the trigger element directly.
+// SidebarBottomButton — Settings trigger at the bottom of the sidebar.
+// forwardRef because Radix's `DialogTrigger asChild` mounts it as the
+// trigger element directly.
 // ---------------------------------------------------------------------------
 
 interface SidebarBottomButtonProps
@@ -181,7 +213,7 @@ const SidebarBottomButton = forwardRef<
     aria-label={label}
     title={label}
     className={cn(
-      "flex h-8 items-center gap-2.5 rounded-md px-2 text-text-muted hover:bg-hover hover:text-text",
+      "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-text-muted hover:bg-hover hover:text-text",
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
       className,
     )}
