@@ -54,17 +54,25 @@ export function Dropzone({ onFile, disabled }: Props) {
       onClick={pick}
       disabled={disabled}
       className={cn(
-        "group relative flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-8 py-16 transition-all",
+        "group relative flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-8 py-14 transition-all",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
         hover
-          ? "border-accent bg-accent/10"
-          : "border-border bg-panel hover:border-white/30",
-        disabled && "opacity-50 cursor-not-allowed",
+          ? // drag-over: solid accent border, softly tinted bg, slight lift
+            "border-solid border-accent bg-accent-soft scale-[1.005] shadow-md"
+          : // idle + hover: dashed, lifts on mouse-hover
+            "border-border-strong bg-panel hover:border-accent/60 hover:bg-hover",
+        disabled && "cursor-not-allowed opacity-50",
       )}
     >
-      <UploadCloud className="h-10 w-10 text-white/60 group-hover:text-accent" />
-      <div className="text-base font-medium">Drop a video here</div>
-      <div className="text-sm text-white/50">or click to browse</div>
-      <div className="mt-3 text-xs text-white/30">
+      <UploadCloud
+        className={cn(
+          "h-7 w-7 transition-colors",
+          hover ? "text-accent" : "text-text-subtle group-hover:text-accent",
+        )}
+      />
+      <div className="text-base font-medium text-text">Drop a video</div>
+      <div className="text-[13px] text-text-muted">or click to choose</div>
+      <div className="mt-2 text-xs text-text-subtle">
         MP4 · MOV · MKV · WEBM · AVI
       </div>
     </button>

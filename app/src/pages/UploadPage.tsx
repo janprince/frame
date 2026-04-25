@@ -31,58 +31,63 @@ export function UploadPage({ onJobStarted }: Props) {
 
   const previewSrc = path ? convertFileSrc(path) : null;
 
+  // Two layouts: hero + dropzone when empty, preview + config when picked.
+  // Keeping them in one file lets the centred layout breathe up top and
+  // tightens down once there's content to show.
+  if (!path) {
+    return (
+      <div className="mx-auto flex max-w-2xl flex-col items-center gap-8 px-6 pb-16 pt-20">
+        <div className="space-y-2 text-center">
+          <h1 className="text-[32px] font-semibold tracking-tight text-text">
+            What do you want to clip today?
+          </h1>
+          <p className="text-sm text-text-muted">
+            Drop a long-form video and the best moments will be surfaced as
+            short, captioned clips.
+          </p>
+        </div>
+        <div className="w-full">
+          <Dropzone onFile={setPath} />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-8">
-      <header>
-        <h1 className="text-2xl font-semibold">New Clip</h1>
-        <p className="text-sm text-white/60">
-          Drop a long-form video and ClipForge will surface the viral moments.
-        </p>
-      </header>
-
-      {!path ? (
-        <Dropzone onFile={setPath} />
-      ) : (
-        <div className="space-y-5">
-          <div className="aspect-video overflow-hidden rounded-xl border border-border bg-black">
-            {previewSrc && (
-              <video
-                src={previewSrc}
-                controls
-                className="h-full w-full object-contain"
-              />
-            )}
-          </div>
-
-          <OutputConfigPanel
-            value={config}
-            onChange={setConfig}
-            disabled={starting}
+    <div className="mx-auto max-w-3xl space-y-6 px-6 pb-16 pt-10">
+      <div className="aspect-video overflow-hidden rounded-lg border border-border bg-black">
+        {previewSrc && (
+          <video
+            src={previewSrc}
+            controls
+            className="h-full w-full object-contain"
           />
+        )}
+      </div>
 
-          <div className="flex items-center justify-between text-sm">
-            <span className="truncate text-white/50" title={path}>
-              {path.split("/").pop()}
-            </span>
-            <div className="flex gap-2">
-              <Button
-                variant="ghost"
-                onClick={() => setPath(null)}
-                disabled={starting}
-              >
-                Change file
-              </Button>
-              <Button onClick={start} disabled={starting}>
-                {starting ? "Starting…" : "Generate clips"}
-              </Button>
-            </div>
-          </div>
+      <OutputConfigPanel value={config} onChange={setConfig} disabled={starting} />
 
-          {err && (
-            <div className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">
-              {err}
-            </div>
-          )}
+      <div className="flex items-center justify-between text-sm">
+        <span className="truncate text-text-subtle" title={path}>
+          {path.split("/").pop()}
+        </span>
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => setPath(null)}
+            disabled={starting}
+          >
+            Change file
+          </Button>
+          <Button onClick={start} disabled={starting}>
+            {starting ? "Starting…" : "Generate clips"}
+          </Button>
+        </div>
+      </div>
+
+      {err && (
+        <div className="rounded-md border border-error/40 bg-error/10 p-3 text-sm text-error">
+          {err}
         </div>
       )}
     </div>

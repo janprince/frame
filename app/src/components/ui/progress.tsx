@@ -9,7 +9,7 @@ export const Progress = React.forwardRef<
   <RadixProgress.Root
     ref={ref}
     className={cn(
-      "relative h-1.5 w-full overflow-hidden rounded-full bg-white/10",
+      "relative h-1.5 w-full overflow-hidden rounded-full bg-border",
       className,
     )}
     {...props}

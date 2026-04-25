@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { Play } from "lucide-react";
 import { clipFileUrl, type AspectRatio, type Clip } from "@/lib/api";
-import { Card } from "@/components/ui/card";
 import { cn, fmtTime } from "@/lib/utils";
 
 interface Props {
@@ -28,12 +28,11 @@ export function ClipCard({ jobId, idx, clip, aspect = "9:16", onOpen }: Props) {
     return () => {
       cancelled = true;
     };
-    // re-fetch preview URL whenever the clip record is replaced by
-    // regenerate (new subtitle_path / config signals a re-render).
+    // re-fetch preview URL whenever the clip record is replaced by regenerate
   }, [jobId, idx, clip.subtitle_path, clip.config?.caption_mode]);
 
   return (
-    <Card
+    <div
       role="button"
       tabIndex={0}
       onClick={onOpen}
@@ -43,13 +42,14 @@ export function ClipCard({ jobId, idx, clip, aspect = "9:16", onOpen }: Props) {
           onOpen();
         }
       }}
-      className="group cursor-pointer overflow-hidden transition hover:border-accent/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+      className={cn(
+        "group cursor-pointer overflow-hidden rounded-lg border border-border bg-panel",
+        "transition-all hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md",
+        "focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+      )}
     >
-      <div className={cn("bg-black relative", ASPECT_CLASS[aspect])}>
+      <div className={cn("relative bg-black", ASPECT_CLASS[aspect])}>
         {url && (
-          // Muted autoplay on hover isn't supported here — we keep a static
-          // preview frame and let the detail modal handle playback. Using
-          // `preload=metadata` pulls just enough data for a poster frame.
           <video
             src={url}
             preload="metadata"
@@ -58,24 +58,26 @@ export function ClipCard({ jobId, idx, clip, aspect = "9:16", onOpen }: Props) {
             className="h-full w-full object-contain"
           />
         )}
-        <div className="absolute left-2 top-2 rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-black">
-          {Math.round(clip.score)}
-        </div>
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/30">
-          <span className="rounded-full border border-white/40 bg-black/50 px-3 py-1 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100">
-            Open
-          </span>
+        {/*
+          Play glyph appears on hover. We intentionally avoid darkening the
+          thumbnail — the user is trying to evaluate the image, not the UI.
+        */}
+        <div className="pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-bg/70 text-text opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
+          <Play className="h-3 w-3 translate-x-[1px]" />
         </div>
       </div>
       <div className="space-y-1.5 p-3">
-        <div className="flex items-center justify-between text-xs text-white/50">
+        <div className="flex items-center justify-between text-xs text-text-subtle">
           <span>
             {fmtTime(clip.start)} – {fmtTime(clip.end)}
           </span>
-          <span>{Math.round(clip.end - clip.start)}s</span>
+          <span className="flex items-center gap-1.5 text-text-muted">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+            {Math.round(clip.score)}
+          </span>
         </div>
-        <p className="line-clamp-2 text-sm text-white/80">{clip.text}</p>
+        <p className="line-clamp-2 text-sm text-text">{clip.text}</p>
       </div>
-    </Card>
+    </div>
   );
 }

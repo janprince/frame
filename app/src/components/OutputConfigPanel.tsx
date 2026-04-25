@@ -32,11 +32,7 @@ const LENGTH: readonly SegmentedOption<ClipLength>[] = [
 
 const CAPTION_MODE: readonly SegmentedOption<CaptionMode>[] = [
   { value: "normal", label: "Normal", hint: "Clean, static subtitles" },
-  {
-    value: "highlighted",
-    label: "Highlighted",
-    hint: "Word-by-word highlight",
-  },
+  { value: "highlighted", label: "Highlighted", hint: "Word-by-word highlight" },
 ];
 
 const FONT: readonly SegmentedOption<FontFamily>[] = [
@@ -52,16 +48,23 @@ const POSITION: readonly SegmentedOption<CaptionPosition>[] = [
   { value: "top", label: "Top" },
 ];
 
-function Row({
+const BURN: readonly SegmentedOption<"burn" | "sidecar">[] = [
+  { value: "burn", label: "Burn in", hint: "Captions baked into the video" },
+  { value: "sidecar", label: "Export .srt", hint: "Subtitles alongside the video file" },
+];
+
+function Field({
   label,
   children,
+  className,
 }: {
   label: string;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="grid grid-cols-[110px_1fr] items-center gap-3">
-      <span className="text-xs font-medium uppercase tracking-wide text-white/50">
+    <div className={cn("space-y-2", className)}>
+      <span className="text-[11px] font-medium uppercase tracking-wider text-text-subtle">
         {label}
       </span>
       {children}
@@ -80,76 +83,77 @@ export function OutputConfigPanel({ value, onChange, disabled }: Props) {
   return (
     <section
       aria-label="Output settings"
-      className="space-y-3 rounded-xl border border-border bg-panel/60 p-4"
+      className="space-y-5 rounded-lg border border-border bg-panel p-5"
     >
-      <Row label="Aspect">
-        <Segmented
-          value={value.aspect_ratio}
-          options={ASPECT}
-          onChange={(v) => set("aspect_ratio", v)}
-        />
-      </Row>
-      <Row label="Length">
-        <Segmented
-          value={value.clip_length}
-          options={LENGTH}
-          onChange={(v) => set("clip_length", v)}
-        />
-      </Row>
-      <Row label="Captions">
+      <div className="grid gap-5 md:grid-cols-2">
+        <Field label="Aspect">
+          <Segmented
+            value={value.aspect_ratio}
+            options={ASPECT}
+            onChange={(v) => set("aspect_ratio", v)}
+          />
+        </Field>
+        <Field label="Length">
+          <Segmented
+            value={value.clip_length}
+            options={LENGTH}
+            onChange={(v) => set("clip_length", v)}
+          />
+        </Field>
+      </div>
+
+      <Field label="Captions">
         <Segmented
           value={value.caption_mode}
           options={CAPTION_MODE}
           onChange={(v) => set("caption_mode", v)}
         />
-      </Row>
+      </Field>
 
-      <button
-        type="button"
-        onClick={() => setAdvanced((s) => !s)}
-        className="flex items-center gap-1.5 pt-1 text-xs font-medium uppercase tracking-wide text-white/50 hover:text-white/80"
-      >
-        <ChevronDown
-          className={cn(
-            "h-3 w-3 transition-transform",
-            advanced && "rotate-180",
-          )}
-        />
-        Advanced
-      </button>
-
-      {advanced && (
-        <div className="space-y-3 border-t border-border/60 pt-3">
-          <Row label="Font">
-            <Segmented
-              value={value.font_family}
-              options={FONT}
-              onChange={(v) => set("font_family", v)}
+      <div className="relative pt-1">
+        <div className="flex items-center">
+          <div className="h-px flex-1 bg-border" />
+          <button
+            type="button"
+            onClick={() => setAdvanced((s) => !s)}
+            className="mx-3 flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-text-subtle hover:text-text-muted"
+          >
+            <ChevronDown
+              className={cn("h-3 w-3 transition-transform", advanced && "rotate-180")}
             />
-          </Row>
-          <Row label="Position">
-            <Segmented
-              value={value.caption_position}
-              options={POSITION}
-              onChange={(v) => set("caption_position", v)}
-            />
-          </Row>
-          <Row label="Burn in">
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-white/70">
-              <input
-                type="checkbox"
-                checked={value.burn_captions}
-                disabled={disabled}
-                onChange={(e) => set("burn_captions", e.target.checked)}
-                className="h-4 w-4 accent-accent"
-              />
-              {value.burn_captions
-                ? "Captions baked into video"
-                : "Export .srt alongside video"}
-            </label>
-          </Row>
+            Advanced
+          </button>
+          <div className="h-px flex-1 bg-border" />
         </div>
-      )}
+
+        {advanced && (
+          <div className="mt-5 space-y-5">
+            <Field label="Font">
+              <Segmented
+                value={value.font_family}
+                options={FONT}
+                onChange={(v) => set("font_family", v)}
+              />
+            </Field>
+            <div className="grid gap-5 md:grid-cols-2">
+              <Field label="Position">
+                <Segmented
+                  value={value.caption_position}
+                  options={POSITION}
+                  onChange={(v) => set("caption_position", v)}
+                />
+              </Field>
+              <Field label="Output">
+                <Segmented
+                  value={value.burn_captions ? "burn" : "sidecar"}
+                  options={BURN}
+                  onChange={(v) => set("burn_captions", v === "burn")}
+                />
+              </Field>
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

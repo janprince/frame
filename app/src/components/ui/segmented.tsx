@@ -25,7 +25,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       className={cn(
-        "inline-flex w-full rounded-lg border border-border bg-black/20 p-0.5",
+        "inline-flex w-full rounded-md border border-border bg-bg p-0.5",
         className,
       )}
     >
@@ -40,11 +40,11 @@ export function Segmented<T extends string>({
             onClick={() => onChange(opt.value)}
             title={opt.hint}
             className={cn(
-              "flex-1 rounded-md font-medium transition-colors",
+              "flex-1 rounded-[8px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
               size === "md" ? "px-3 py-1.5 text-sm" : "px-2 py-1 text-xs",
               selected
-                ? "bg-white/10 text-white shadow-sm"
-                : "text-white/55 hover:text-white/80",
+                ? "bg-panel-elev text-text shadow-sm"
+                : "text-text-muted hover:text-text",
             )}
           >
             {opt.label}

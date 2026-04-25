@@ -1,18 +1,23 @@
-import { useEffect, useState } from "react";
-import { DEFAULT_CONFIG, getJob, type Clip, type Job, type JobState } from "@/lib/api";
-import { Progress } from "@/components/ui/progress";
-import { Card } from "@/components/ui/card";
+import { useEffect, useMemo, useState } from "react";
+import {
+  DEFAULT_CONFIG,
+  getJob,
+  type Clip,
+  type Job,
+  type JobState,
+} from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { ClipCard } from "@/components/ClipCard";
 import { ClipDetail } from "@/components/ClipDetail";
+import { cn } from "@/lib/utils";
 
 const STATE_LABEL: Record<JobState, string> = {
   queued: "Queued",
-  extracting_audio: "Extracting audio",
-  transcribing: "Transcribing",
-  segmenting: "Finding candidate moments",
-  scoring: "Ranking virality",
-  rendering: "Rendering vertical clips",
+  extracting_audio: "Audio",
+  transcribing: "Transcribe",
+  segmenting: "Find moments",
+  scoring: "Rank",
+  rendering: "Render",
   done: "Done",
   error: "Error",
 };
@@ -23,7 +28,6 @@ const ORDER: JobState[] = [
   "segmenting",
   "scoring",
   "rendering",
-  "done",
 ];
 
 interface Props {
@@ -34,6 +38,22 @@ interface Props {
 export function ProcessingPage({ jobId, onNew }: Props) {
   const [job, setJob] = useState<Job | null>(null);
   const [detailIdx, setDetailIdx] = useState<number | null>(null);
+
+  // Elapsed time counter — driven by the first event so it persists across
+  // re-renders rather than restarting on remount.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const i = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(i);
+  }, []);
+  const startedAt = job?.events[0]?.ts;
+  const elapsed = useMemo(() => {
+    if (!startedAt) return "0:00";
+    const s = Math.max(0, Math.floor(now / 1000 - startedAt));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}:${rem.toString().padStart(2, "0")}`;
+  }, [startedAt, now]);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +79,8 @@ export function ProcessingPage({ jobId, onNew }: Props) {
   }, [jobId]);
 
   const currentIdx = job ? ORDER.indexOf(job.state) : -1;
+  const isDone = job?.state === "done";
+  const isError = job?.state === "error";
 
   function handleClipUpdated(idx: number, updated: Clip) {
     setJob((prev) => {
@@ -70,59 +92,47 @@ export function ProcessingPage({ jobId, onNew }: Props) {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-8">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">
-            {job?.state === "done"
+    <div className="mx-auto max-w-5xl px-8 pb-16 pt-10">
+      <header className="mb-8 flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-text">
+            {isDone
               ? "Your clips are ready"
-              : job?.state === "error"
+              : isError
                 ? "Something went wrong"
-                : "Processing…"}
+                : "Analysing your video"}
           </h1>
-          <p className="text-sm text-white/60">Job {jobId}</p>
+          <p className="text-[13px] text-text-subtle">Job {jobId}</p>
         </div>
-        <Button variant="outline" onClick={onNew}>
+        <Button variant="secondary" onClick={onNew}>
           New clip
         </Button>
       </header>
 
-      <Card className="p-5 space-y-4">
-        <Progress value={job?.progress ?? 0} />
-        <ol className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
-          {ORDER.slice(0, -1).map((s, i) => (
-            <li
-              key={s}
-              className={
-                i < currentIdx
-                  ? "text-white/80"
-                  : i === currentIdx
-                    ? "text-accent font-medium"
-                    : "text-white/30"
-              }
-            >
-              {i < currentIdx ? "✓ " : i === currentIdx ? "• " : "  "}
-              {STATE_LABEL[s]}
-            </li>
-          ))}
-        </ol>
+      <section className="mb-10 rounded-lg border border-border bg-panel p-6">
+        <Stepper currentIdx={isDone ? ORDER.length : currentIdx} hasError={isError} />
 
-        {job && job.events.length > 0 && (
-          <p className="text-xs text-white/50">
-            {job.events[job.events.length - 1].message}
-          </p>
-        )}
+        <div className="mt-5 flex items-center justify-between text-[13px]">
+          <span className="font-mono text-text-muted tabular-nums">
+            {elapsed}
+          </span>
+          <span className="truncate text-text-subtle">
+            {job?.events[job.events.length - 1]?.message}
+          </span>
+        </div>
 
-        {job?.error && (
-          <div className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200 whitespace-pre-wrap font-mono">
+        {isError && job?.error && (
+          <div className="mt-5 rounded-md border border-error/40 bg-error/10 p-3 font-mono text-sm whitespace-pre-wrap text-error">
             {job.error}
           </div>
         )}
-      </Card>
+      </section>
 
       {job && job.clips.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Top clips</h2>
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold tracking-tight text-text">
+            Top clips
+          </h2>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
             {job.clips.map((clip, idx) => (
               <ClipCard
@@ -138,6 +148,10 @@ export function ProcessingPage({ jobId, onNew }: Props) {
         </section>
       )}
 
+      {!isDone && !isError && job && job.clips.length === 0 && (
+        <ShimmerPlaceholder />
+      )}
+
       {job && detailIdx !== null && job.clips[detailIdx] && (
         <ClipDetail
           jobId={jobId}
@@ -150,6 +164,102 @@ export function ProcessingPage({ jobId, onNew }: Props) {
           onClipUpdated={(c) => handleClipUpdated(detailIdx, c)}
         />
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Horizontal dot stepper. Replaces the old numbered-list + percent bar.
+// Each dot is a labeled step, connected by a thin 1px rail. The current step
+// fills with accent and gets a soft halo. Past steps fill with plain text.
+// ---------------------------------------------------------------------------
+
+function Stepper({ currentIdx, hasError }: { currentIdx: number; hasError: boolean }) {
+  return (
+    <ol className="flex items-start">
+      {ORDER.map((s, i) => {
+        const past = i < currentIdx;
+        const active = i === currentIdx && !hasError;
+        const future = i > currentIdx;
+        return (
+          <li key={s} className={cn("flex flex-1 flex-col items-center gap-2", i === 0 && "items-start", i === ORDER.length - 1 && "items-end")}>
+            <div className="relative flex w-full items-center">
+              {/* Left connector */}
+              {i > 0 && (
+                <div
+                  className={cn(
+                    "h-px flex-1",
+                    past || active ? "bg-accent/60" : "bg-border",
+                  )}
+                />
+              )}
+              {i === 0 && <div className="flex-1" />}
+
+              <Dot active={active} past={past} future={future} error={hasError && i === currentIdx} />
+
+              {/* Right connector */}
+              {i < ORDER.length - 1 && (
+                <div
+                  className={cn(
+                    "h-px flex-1",
+                    past ? "bg-accent/60" : "bg-border",
+                  )}
+                />
+              )}
+              {i === ORDER.length - 1 && <div className="flex-1" />}
+            </div>
+            <span
+              className={cn(
+                "text-[11px] font-medium uppercase tracking-wider",
+                active
+                  ? "text-text"
+                  : past
+                    ? "text-text-muted"
+                    : "text-text-subtle",
+              )}
+            >
+              {STATE_LABEL[s]}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Dot({
+  active,
+  past,
+  future,
+  error,
+}: {
+  active: boolean;
+  past: boolean;
+  future: boolean;
+  error: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative z-[1] h-2.5 w-2.5 shrink-0 rounded-full transition-colors",
+        error && "bg-error",
+        active && !error && "bg-accent animate-pulse-halo",
+        past && "bg-accent",
+        future && "border border-border-strong bg-bg",
+      )}
+    />
+  );
+}
+
+// A thin pulsing line used while the clip list is empty. Subtler than a
+// spinner and reuses the `shimmer-gradient` helper from index.css.
+function ShimmerPlaceholder() {
+  return (
+    <div className="mx-auto max-w-md space-y-3 py-12 text-center">
+      <p className="text-sm text-text-muted">
+        Finding the best moments in your video…
+      </p>
+      <div className="shimmer-gradient mx-auto h-1 w-32 animate-shimmer rounded-full" />
     </div>
   );
 }

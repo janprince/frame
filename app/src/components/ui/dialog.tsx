@@ -11,17 +11,17 @@ export const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof RadixDialog.Content>
 >(({ className, children, ...props }, ref) => (
   <RadixDialog.Portal>
-    <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out" />
+    <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out" />
     <RadixDialog.Content
       ref={ref}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-panel p-6 shadow-card",
+        "fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-panel p-6 shadow-lg",
         className,
       )}
       {...props}
     >
       {children}
-      <RadixDialog.Close className="absolute right-3 top-3 rounded-md p-1 text-white/50 hover:bg-white/5 hover:text-white">
+      <RadixDialog.Close className="absolute right-3 top-3 rounded-md p-1 text-text-subtle hover:bg-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
         <X className="h-4 w-4" />
       </RadixDialog.Close>
     </RadixDialog.Content>

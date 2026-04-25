@@ -44,11 +44,10 @@ const FONT: readonly SegmentedOption<FontFamily>[] = [
   { value: "system", label: "System" },
 ];
 
-const ASPECT_CLASS: Record<AspectRatio, string> = {
-  "9:16": "aspect-[9/16] max-h-[60vh]",
-  "1:1": "aspect-square max-h-[60vh]",
-  "16:9": "aspect-video max-h-[60vh]",
-};
+const BURN: readonly SegmentedOption<"burn" | "sidecar">[] = [
+  { value: "burn", label: "Burn in" },
+  { value: "sidecar", label: ".srt only" },
+];
 
 const MODE_LABEL: Record<CaptionMode, string> = {
   normal: "Normal captions",
@@ -94,7 +93,8 @@ export function ClipDetail({
     if (!open) return;
     let cancelled = false;
     clipFileUrl(jobId, idx).then((u) => {
-      if (!cancelled) setVideoUrl(`${u}?r=${clip.id}-${clip.subtitle_path ?? ""}`);
+      if (!cancelled)
+        setVideoUrl(`${u}?r=${clip.id}-${clip.subtitle_path ?? ""}`);
     });
     return () => {
       cancelled = true;
@@ -153,97 +153,138 @@ export function ClipDetail({
     }
   }
 
+  const previewAspectClass =
+    aspect === "9:16" ? "aspect-[9/16]" : aspect === "1:1" ? "aspect-square" : "aspect-video";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl p-0">
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(240px,360px)_1fr]">
-          {/* --- Preview ------------------------------------------------- */}
-          <div className={cn("relative bg-black", ASPECT_CLASS[aspect])}>
-            {videoUrl && (
-              <video
-                key={videoUrl}
-                src={videoUrl}
-                controls
-                autoPlay
-                playsInline
-                className="h-full w-full object-contain"
-              />
-            )}
-            <div className="absolute left-3 top-3 rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-black">
-              {Math.round(clip.score)}
+      <DialogContent className="max-w-4xl overflow-hidden rounded-xl border-border bg-panel p-0">
+        <div className="grid grid-cols-1 md:grid-cols-[400px_1fr]">
+          {/* --- Preview column ---------------------------------------- */}
+          <div className="flex flex-col bg-bg">
+            {/* Toolbar: download actions live here, out of the restyle area */}
+            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+              <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-text-subtle">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                Score {Math.round(clip.score)}
+              </span>
+              <div className="flex gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleDownloadVideo}
+                  title="Download video"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Video
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleDownloadSrt}
+                  disabled={!clip.subtitle_path}
+                  title="Download subtitles"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  .srt
+                </Button>
+              </div>
+            </div>
+            <div className={cn("relative bg-black", previewAspectClass)}>
+              {videoUrl && (
+                <video
+                  key={videoUrl}
+                  src={videoUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="h-full w-full object-contain"
+                />
+              )}
             </div>
           </div>
 
-          {/* --- Meta + actions ---------------------------------------- */}
-          <div className="flex flex-col gap-4 p-5">
+          {/* --- Meta + restyle column -------------------------------- */}
+          <div className="flex flex-col gap-5 p-6">
             <div>
-              <DialogTitle className="text-base font-semibold">
+              <DialogTitle className="text-lg font-semibold tracking-tight text-text">
                 Clip {idx + 1}
               </DialogTitle>
-              <DialogDescription className="mt-0.5 text-xs text-white/50">
+              <DialogDescription className="mt-1 text-[13px] text-text-muted">
                 {fmtTime(clip.start)} – {fmtTime(clip.end)} ·{" "}
                 {Math.round(clip.end - clip.start)}s · {MODE_LABEL[mode]}
               </DialogDescription>
             </div>
 
             {clip.reasons.length > 0 && (
-              <div className="space-y-1.5 rounded-md border border-border bg-black/20 p-3">
-                <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-white/50">
+              <div className="space-y-2 rounded-md border border-border bg-bg p-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-text-subtle">
                   <Sparkles className="h-3 w-3 text-accent" />
                   Why this clip
                 </div>
-                <ul className="space-y-0.5 text-xs text-white/75">
+                <ul className="space-y-1 text-[13px] text-text">
                   {clip.reasons.map((r, i) => (
-                    <li key={i}>• {r}</li>
+                    <li key={i} className="flex gap-2">
+                      <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-text-subtle" />
+                      {r}
+                    </li>
                   ))}
                 </ul>
               </div>
             )}
 
             <div>
-              <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-white/50">
+              <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-text-subtle">
                 Transcript
               </div>
-              <p className="max-h-40 overflow-y-auto text-sm leading-relaxed text-white/80">
+              <p className="max-h-40 overflow-y-auto text-[13px] leading-relaxed text-text">
                 {clip.text}
               </p>
             </div>
 
-            {/* Quick restyle — progressive disclosure lives elsewhere; in
-                this context the user *wants* the knobs visible. */}
-            <div className="space-y-2.5 border-t border-border/60 pt-4">
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium uppercase tracking-wide text-white/50">
-                  Caption mode
+            {/* Restyle card — its own card with its own Regenerate footer.
+                Separating this prevents accidental clicks mixing with
+                download and gives restyle a clear "staging" feel. */}
+            <div className="rounded-md border border-border bg-panel-elev p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-text-subtle">
+                  Restyle
                 </span>
-                <Segmented value={mode} options={CAPTION_MODE} onChange={setMode} />
+                {dirty && (
+                  <span className="text-[11px] text-accent">unsaved change</span>
+                )}
               </div>
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium uppercase tracking-wide text-white/50">
-                  Font
-                </span>
-                <Segmented value={font} options={FONT} onChange={setFont} size="sm" />
-              </div>
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-white/70">
-                <input
-                  type="checkbox"
-                  checked={burn}
-                  onChange={(e) => setBurn(e.target.checked)}
-                  className="h-4 w-4 accent-accent"
-                />
-                Burn captions into video
-              </label>
-            </div>
 
-            {err && (
-              <div className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-200">
-                {err}
+              <div className="space-y-3.5">
+                <FieldRow label="Mode">
+                  <Segmented
+                    value={mode}
+                    options={CAPTION_MODE}
+                    onChange={setMode}
+                    size="sm"
+                  />
+                </FieldRow>
+                <FieldRow label="Font">
+                  <Segmented
+                    value={font}
+                    options={FONT}
+                    onChange={setFont}
+                    size="sm"
+                  />
+                </FieldRow>
+                <FieldRow label="Output">
+                  <Segmented
+                    value={burn ? "burn" : "sidecar"}
+                    options={BURN}
+                    onChange={(v) => setBurn(v === "burn")}
+                    size="sm"
+                  />
+                </FieldRow>
               </div>
-            )}
 
-            <div className="mt-auto flex flex-wrap gap-2">
               <Button
                 size="sm"
+                className="mt-4 w-full"
                 onClick={handleRegenerate}
                 disabled={!dirty || regenerating}
               >
@@ -252,27 +293,33 @@ export function ClipDetail({
                 />
                 {regenerating ? "Rendering…" : "Regenerate"}
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleDownloadVideo}
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download video
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={handleDownloadSrt}
-                disabled={!clip.subtitle_path}
-              >
-                <FileText className="h-3.5 w-3.5" />
-                .srt
-              </Button>
             </div>
+
+            {err && (
+              <div className="rounded-md border border-error/40 bg-error/10 p-2 text-xs text-error">
+                {err}
+              </div>
+            )}
           </div>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function FieldRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <span className="text-[11px] font-medium uppercase tracking-wider text-text-subtle">
+        {label}
+      </span>
+      {children}
+    </div>
   );
 }
