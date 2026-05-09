@@ -84,9 +84,9 @@ In this mode the frontend falls back to `http://127.0.0.1:8765` (see
 
 ## LLM provider (OpenAI / Anthropic / Offline)
 
-Click the gear icon in the app header, pick a provider, paste the matching
-key, and Save. Keys live in memory in the sidecar process — nothing is
-written to disk.
+Open Settings from the bottom of the sidebar (or ⌘K → "Settings" once it's
+wired into the palette), pick a provider, paste the matching key, and Save.
+Keys live in memory in the sidecar process — nothing is written to disk.
 
 | Provider  | Default model      | Notes |
 |-----------|--------------------|-------|
@@ -131,14 +131,22 @@ cd ../app && pnpm tauri build
 video file
   → extract_audio (ffmpeg)           # 16kHz mono WAV
   → transcribe (faster-whisper)      # word-level timestamps
-  → build_segments                   # group into 15–60s candidates
-  → score_segments (OpenAI)          # rank for viral potential
-  → render_clip (ffmpeg)             # 9:16 crop + burn-in ASS captions
+  → find_clips (LLM, preferred)      # picks sentence ranges; falls back to
+                                     #   build_segments + score_segments if
+                                     #   there's no key, transcript > 800
+                                     #   sentences, or the API fails
+  → snap_to_sentence_boundaries      # ±1.5s pad, never mid-sentence
+  → render_clip (ffmpeg + libass)    # 9:16 / 1:1 / 16:9 + burn-in ASS captions
   → top 5 MP4s in ~/Library/Application Support/ClipForge/jobs/<id>/
 ```
 
 Job state is polled from `GET /jobs/{id}` at 1Hz. Clips appear in the UI
 progressively as they finish rendering.
+
+## Keyboard shortcuts
+
+- ⌘K — command palette (new project, jump to a recent job)
+- ⌘B — toggle the sidebar
 
 ## Non-goals (MVP)
 

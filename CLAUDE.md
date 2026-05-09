@@ -14,21 +14,27 @@ This is a monorepo. Track the whole `Frame/` directory — the Tauri shell bundl
 Frame/
 ├── app/                         Tauri desktop shell (Rust + React)
 │   ├── src/                     React UI
-│   │   ├── App.tsx              root shell; macOS titlebar padding for traffic lights
+│   │   ├── App.tsx              root shell; hosts the sidebar, the floating
+│   │   │                        sidebar-toggle button, and the ⌘K palette
 │   │   ├── pages/
 │   │   │   ├── UploadPage.tsx   drop → preview → config → start job
 │   │   │   └── ProcessingPage.tsx  polls job state, renders clip grid, opens ClipDetail
 │   │   ├── components/
 │   │   │   ├── ClipCard.tsx     clickable card in the grid
 │   │   │   ├── ClipDetail.tsx   modal: larger preview, transcript, quick restyle
+│   │   │   ├── CommandPalette.tsx  ⌘K palette (new project, recents)
+│   │   │   ├── Dropzone.tsx     drop target + native file picker
 │   │   │   ├── OutputConfigPanel.tsx  aspect/length/caption_mode + Advanced section
 │   │   │   ├── SettingsDialog.tsx  provider + API key
+│   │   │   ├── sidebar/Sidebar.tsx  three-section nav (Primary / Tools / Recent)
 │   │   │   └── ui/              shadcn-style primitives (button, dialog, segmented, …)
 │   │   └── lib/
 │   │       ├── api.ts           typed client for the FastAPI sidecar
-│   │       └── utils.ts         `cn`, `fmtTime`
+│   │       ├── utils.ts         `cn`, `fmtTime`
+│   │       └── windowChrome.ts  shared titlebar/traffic-light/toggle constants
 │   ├── src-tauri/               Rust side; spawns the sidecar, exposes `get_api_url` IPC
-│   └── tauri.conf.json          window config (titleBarStyle=Overlay, hiddenTitle=true)
+│   └── tauri.conf.json          window config (titleBarStyle=Overlay, hiddenTitle=true,
+│                                trafficLightPosition — keep in sync with windowChrome.ts)
 │
 └── backend/                     Python FastAPI sidecar
     └── clipforge/
@@ -106,8 +112,11 @@ Key properties of this pipeline to preserve when editing:
 - **`config` is snapshotted per clip.** `Clip.config` records the config used to render *that specific clip*, which is what the detail view's quick-restyle reads. The regenerate endpoint writes a new config onto the Clip record.
 - **LLM-path sentence count cap.** `selection.MAX_SENTENCES_FOR_LLM = 800` (≈1 hour of speech). Past this the module returns `[]` and the pipeline falls back. Hierarchical chunking is a future-work hook; the comment in `selection.py` flags it.
 - **Fonts are libass-resolved.** `rendering._fontsdir_option()` returns `backend/clipforge/fonts/` if non-empty, and passes it as `fontsdir` to the `subtitles` filter. Drop `Montserrat-*.ttf` etc. in there to guarantee rendering across machines. Without bundled fonts, libass falls back to system matches.
-- **`data-tauri-drag-region`** on the header and its inner span — both need it for the titlebar to stay draggable on macOS. The `pl-[84px]` is specifically for the traffic-light overlay; don't replace it with symmetric padding.
-- **Job state is in-memory only.** `JobStore` uses a dict + RLock. Jobs don't survive sidecar restart. Cilp MP4s and `.srt` files do persist on disk under `~/Library/Application Support/ClipForge/jobs/<id>/`.
+- **Titlebar geometry lives in `lib/windowChrome.ts`.** Both the macOS traffic-light position (set via `trafficLightPosition` in `tauri.conf.json`) and the floating sidebar-toggle button derive their coordinates from the same constants there. The non-obvious bit: Tauri's `trafficLightPosition.y` is *padding added to the titlebar container height*, not a button-frame top — the visible light center lands at `TRAFFIC_LIGHT_Y + 2`. The file's comments explain the math; don't reverse-engineer it again.
+- **`data-tauri-drag-region`** must sit on the sidebar's top inset and the main column's drag strip — both reserve `TITLEBAR_HEIGHT` and let the user drag the window from titlebar negative space. The sidebar body itself must NOT be a drag region.
+- **Icons are Phosphor (`@phosphor-icons/react`).** Use the `weight` prop ("regular" default, "bold" for emphasis, "fill" for play glyphs / sparkles), never `strokeWidth`. The sidebar uses 14px icons (`h-3.5 w-3.5`) at default weight; primary CTAs pair a 14px icon with the label.
+- **Button sizing comes from `components/ui/button.tsx`.** Defaults: `default` 32px (`h-8`), `sm` 28px (`h-7`), `icon` 32px (`h-8 w-8`). Sidebar rows are 28px (`h-7`), recent items 24px (`h-6`). Don't reintroduce taller `h-9`/`h-10` defaults — the visual language is intentionally compact to read as a macOS-native app.
+- **Job state is in-memory only.** `JobStore` uses a dict + RLock. Jobs don't survive sidecar restart. Clip MP4s and `.srt` files do persist on disk under `~/Library/Application Support/ClipForge/jobs/<id>/`.
 
 ---
 
@@ -148,7 +157,10 @@ Provider keys live only in the sidecar process memory. The Tauri shell pushes th
 | Change sentence-snap padding                 | `services/segmentation.py:snap_to_sentence_boundaries` args |
 | Add a new config field                       | `models.py` → `api.ts` types → `OutputConfigPanel`  |
 | Add a new API endpoint                       | `server.py` (wire it to `JobStore` where relevant)  |
-| Adjust UI spacing / titlebar                 | `App.tsx` + `tauri.conf.json`                       |
+| Adjust titlebar / traffic-light alignment    | `app/src/lib/windowChrome.ts` + `tauri.conf.json`   |
+| Adjust button / sidebar row heights          | `components/ui/button.tsx`, `sidebar/Sidebar.tsx`   |
+| Add a new sidebar tool                       | append to `TOOLS` in `sidebar/Sidebar.tsx`          |
+| Add a ⌘K palette command                     | `components/CommandPalette.tsx` (`commands` array)  |
 | Bundle a font                                | drop `.ttf` into `backend/clipforge/fonts/`         |
 
 ---
