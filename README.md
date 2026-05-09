@@ -1,154 +1,270 @@
 # ClipForge
 
-AI-powered desktop app that ingests a long-form video and outputs 3–5 vertical
-short clips with styled captions from the most viral moments.
+ClipForge is a macOS desktop app for turning long-form videos into short,
+captioned clips. Drop in a source video, choose the output format, and the app
+transcribes the audio, finds strong standalone moments, ranks them, and renders
+ready-to-share MP4 clips.
 
-**Stack**: Tauri (Rust) + React + TypeScript desktop shell · Python FastAPI
-sidecar · faster-whisper (local) · OpenAI `gpt-4o-mini` · FFmpeg.
+The app runs as a Tauri desktop shell with a React interface and a local FastAPI
+sidecar. Video processing happens on the user's machine with FFmpeg and
+faster-whisper. Moment selection can use OpenAI, Anthropic, or a built-in
+offline keyword heuristic.
 
----
+## Features
 
-## Repository layout
+- Import a local video and generate multiple short clips from it.
+- Output to `9:16`, `1:1`, or `16:9`.
+- Choose automatic or bounded clip lengths: `15-30s`, `30-60s`, or `60-90s`.
+- Render burned-in captions or export sidecar `.srt` subtitles.
+- Switch between normal captions and word-by-word highlighted captions.
+- Pick caption font and position.
+- Preview clips, download MP4s, download subtitles, and regenerate a clip with
+  new caption styling.
+- Use OpenAI, Anthropic, or offline heuristic scoring.
 
-```
+## Tech Stack
+
+- **Desktop shell:** Tauri 2, Rust
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS
+- **Backend sidecar:** Python 3.11/3.12, FastAPI, Pydantic
+- **Video/audio:** FFmpeg, libass, faster-whisper
+- **Packaging:** PyInstaller for the backend sidecar, Tauri bundler for macOS
+
+## Repository Layout
+
+```text
 Frame/
-├── app/        # Tauri + React + TS frontend + Rust sidecar launcher
-└── backend/    # Python FastAPI sidecar (transcription, scoring, rendering)
+|-- app/
+|   |-- src/                 # React UI
+|   `-- src-tauri/           # Tauri shell, Rust commands, bundled sidecar config
+|-- backend/
+|   |-- clipforge/           # FastAPI app and processing pipeline
+|   |-- tests/               # Backend test suite
+|   |-- build_sidecar.sh     # PyInstaller sidecar build script
+|   `-- pyproject.toml
+|-- icons/                   # Source icon assets
+`-- README.md
 ```
 
 ## Prerequisites
 
-- macOS 12+ on Apple Silicon or Intel
-- **ffmpeg** — `brew install ffmpeg-full` (NOT `ffmpeg` — the default Homebrew
-  bottle omits libass, which disables burn-in captions. `ffmpeg-full` is
-  keg-only, so also run `brew link ffmpeg-full` after install.)
-- **Rust** — `brew install rustup-init && rustup-init`
-- **Node + pnpm** — `brew install pnpm`  (pnpm installs Node via its own manager)
-- **uv** (Python package manager) — `curl -LsSf https://astral.sh/uv/install.sh | sh`
-- **Python 3.11 or 3.12** — `uv python install 3.12`
+ClipForge currently targets macOS 12+.
 
-## One-time setup
+Install the required system tools:
 
 ```bash
-# Backend deps + cached Whisper weights
+brew install rustup-init pnpm
+rustup-init
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv python install 3.12
+```
+
+Install FFmpeg with libass support so burned-in captions work:
+
+```bash
+brew install ffmpeg-full
+brew link ffmpeg-full
+```
+
+The default Homebrew `ffmpeg` formula may not include libass. If caption
+burn-in fails, confirm that `ffmpeg -filters` includes `ass`.
+
+## Setup
+
+Install backend dependencies:
+
+```bash
 cd backend
 uv sync --extra dev
+```
 
-# Frontend deps
+Install frontend dependencies:
+
+```bash
 cd ../app
 pnpm install
-
-# Tauri app icons (generates from a source PNG; see `pnpm tauri icon --help`)
-# If you don't have a source icon yet, any 1024x1024 PNG works:
-pnpm tauri icon path/to/source-icon.png
 ```
 
-## Run in dev
+## Running Locally
 
-Two modes — pick one depending on what you're iterating on:
+There are two useful development modes.
 
-### A) Full Tauri app (sidecar included)
+### Full Desktop App
 
-First build the Python sidecar binary once (or whenever backend deps change):
+Build the Python sidecar first. This creates the Tauri-compatible sidecar
+binary in `app/src-tauri/binaries/`.
 
 ```bash
 cd backend
-./build_sidecar.sh     # drops clipforge-server-<triple> into app/src-tauri/binaries/
+./build_sidecar.sh
 ```
 
-Then:
+Start the Tauri app:
 
 ```bash
-cd app
-pnpm tauri dev
+cd ../app
+pnpm tauri:dev
 ```
 
-The Tauri shell spawns the sidecar, captures its ephemeral port from stdout,
-and the React app calls `invoke('get_api_url')` to get `http://127.0.0.1:<port>`.
+In this mode, Tauri launches the sidecar automatically on an ephemeral local
+port. The React app asks Tauri for the sidecar URL through `get_api_url`.
 
-### B) Frontend + backend separately (faster iteration)
+### Browser UI With Separate Backend
+
+This mode is faster when you are iterating on the UI or backend API.
+
+Start the backend on the frontend's fallback development port:
 
 ```bash
-# Terminal 1 — backend
 cd backend
-uv run uvicorn clipforge.server:app --port 8765
+uv run uvicorn clipforge.server:app --host 127.0.0.1 --port 8765
+```
 
-# Terminal 2 — frontend (pure Vite, no Tauri)
-cd app
+Start Vite:
+
+```bash
+cd ../app
 pnpm dev
-# Visit http://127.0.0.1:1420 in your browser.
 ```
 
-In this mode the frontend falls back to `http://127.0.0.1:8765` (see
-`src/lib/api.ts → apiBase()`).
+Open `http://127.0.0.1:1420`.
 
-## LLM provider (OpenAI / Anthropic / Offline)
+## Configuration
 
-Open Settings from the bottom of the sidebar (or ⌘K → "Settings" once it's
-wired into the palette), pick a provider, paste the matching key, and Save.
-Keys live in memory in the sidecar process — nothing is written to disk.
+ClipForge can score candidate clips with OpenAI, Anthropic, or the offline
+heuristic provider.
 
-| Provider  | Default model      | Notes |
-|-----------|--------------------|-------|
-| OpenAI    | `gpt-4o-mini`      | JSON mode via `response_format`. Fastest to set up. |
-| Anthropic | `claude-haiku-4-5` | Structured output via `output_config.format`. |
-| Offline   | —                  | Keyword-only heuristic. No key required; lower ranking quality. |
+In the desktop app, open **Settings** from the sidebar and choose a provider.
+Keys are kept in the running sidecar process and are not written to disk by the
+Python backend.
 
-For non-Tauri dev runs, set one of these in your shell before starting the
-backend:
+For separate backend development, configure providers with environment
+variables before starting `uvicorn`:
 
 ```bash
-export OPENAI_API_KEY=sk-...         # or
+export OPENAI_API_KEY=sk-...
 export ANTHROPIC_API_KEY=sk-ant-...
-# Optional overrides:
-export CLIPFORGE_LLM_PROVIDER=anthropic   # openai | anthropic | heuristic
-export CLIPFORGE_ANTHROPIC_MODEL=claude-haiku-4-5
+
+# Optional overrides
+export CLIPFORGE_LLM_PROVIDER=openai       # openai | anthropic | heuristic
 export CLIPFORGE_OPENAI_MODEL=gpt-4o-mini
+export CLIPFORGE_ANTHROPIC_MODEL=claude-haiku-4-5
+export CLIPFORGE_WHISPER=base
 ```
 
-If the selected provider's key is missing or its API call fails, scoring
-transparently degrades to the keyword heuristic — the pipeline still
-completes.
+Provider selection defaults to:
 
-## Run the tests
+1. `OPENAI_API_KEY`, if present
+2. `ANTHROPIC_API_KEY`, if present
+3. `heuristic`, if no LLM key is available
+
+If an LLM call fails or no key is configured, the pipeline falls back to
+heuristic scoring so jobs can still complete.
+
+## Processing Pipeline
+
+```text
+source video
+  -> extract audio with FFmpeg
+  -> transcribe with faster-whisper
+  -> group transcript into candidate moments
+  -> score and select standalone clips with LLM or heuristic scoring
+  -> snap cuts to sentence boundaries
+  -> render MP4 clips with FFmpeg
+  -> write subtitles when sidecar .srt output is selected
+```
+
+Rendered jobs are stored under:
+
+```text
+~/Library/Application Support/ClipForge/jobs/<job-id>/
+```
+
+The frontend polls `GET /jobs/{id}` while a job is running and displays clips as
+soon as they are available.
+
+## Backend API
+
+The sidecar exposes a local FastAPI server bound to `127.0.0.1`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/healthz` | Liveness check and redacted runtime settings |
+| `GET` | `/settings` | Current provider/model settings without raw API keys |
+| `POST` | `/settings` | Update provider, model, and in-memory API key settings |
+| `POST` | `/jobs` | Start a new video processing job |
+| `GET` | `/jobs/{id}` | Fetch job state, events, transcript data, and clips |
+| `GET` | `/jobs/{id}/clips/{idx}/file` | Stream a rendered MP4 |
+| `GET` | `/jobs/{id}/clips/{idx}/subtitles` | Download a rendered `.srt` file |
+| `POST` | `/jobs/{id}/clips/{idx}/regenerate` | Re-render one clip with new output settings |
+
+## Scripts
+
+Frontend scripts are defined in `app/package.json`:
+
+```bash
+pnpm dev            # Start Vite
+pnpm build          # Type-check and build frontend assets
+pnpm preview        # Preview the production frontend build
+pnpm tauri:dev      # Run the Tauri app in development
+pnpm tauri:build    # Build the Tauri app bundle
+```
+
+Backend commands:
+
+```bash
+uv sync --extra dev
+uv run uvicorn clipforge.server:app --host 127.0.0.1 --port 8765
+uv run pytest
+./build_sidecar.sh
+```
+
+## Testing
+
+Run the backend tests:
 
 ```bash
 cd backend
 uv run pytest
 ```
 
-## Build a distributable `.dmg`
+Build the frontend:
 
 ```bash
-cd backend && ./build_sidecar.sh
-cd ../app && pnpm tauri build
-# Output: app/src-tauri/target/release/bundle/dmg/ClipForge_0.1.0_aarch64.dmg
+cd app
+pnpm build
 ```
 
-## How the pipeline flows
+## Building a macOS App
 
-```
-video file
-  → extract_audio (ffmpeg)           # 16kHz mono WAV
-  → transcribe (faster-whisper)      # word-level timestamps
-  → find_clips (LLM, preferred)      # picks sentence ranges; falls back to
-                                     #   build_segments + score_segments if
-                                     #   there's no key, transcript > 800
-                                     #   sentences, or the API fails
-  → snap_to_sentence_boundaries      # ±1.5s pad, never mid-sentence
-  → render_clip (ffmpeg + libass)    # 9:16 / 1:1 / 16:9 + burn-in ASS captions
-  → top 5 MP4s in ~/Library/Application Support/ClipForge/jobs/<id>/
+Build the sidecar, then build the Tauri bundle:
+
+```bash
+cd backend
+./build_sidecar.sh
+
+cd ../app
+pnpm tauri:build
 ```
 
-Job state is polled from `GET /jobs/{id}` at 1Hz. Clips appear in the UI
-progressively as they finish rendering.
+The generated app and DMG are written under:
 
-## Keyboard shortcuts
+```text
+app/src-tauri/target/release/bundle/
+```
 
-- ⌘K — command palette (new project, jump to a recent job)
-- ⌘B — toggle the sidebar
+## Keyboard Shortcuts
 
-## Non-goals (MVP)
+| Shortcut | Action |
+| --- | --- |
+| `Cmd+K` | Open the command palette |
+| `Cmd+B` | Toggle the sidebar |
 
-No timeline editor, no B-roll, no subject-aware cropping (center-crop only),
-macOS only.
+## Current Limitations
+
+- macOS is the only supported desktop target.
+- Crop modes beyond center crop are accepted by the API but not implemented in
+  the renderer yet.
+- There is no timeline editor or manual clip trimming.
+- B-roll, speaker tracking, and subject-aware reframing are out of scope for
+  the current MVP.
