@@ -23,6 +23,7 @@ app/src-tauri/gen/
 
 # Editor / OS
 .DS_Store
+.claude/
 .idea/
 .vscode/
 Thumbs.db
