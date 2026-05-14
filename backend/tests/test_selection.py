@@ -9,6 +9,7 @@ from clipforge.services.selection import (
     _build_sentences,
     _build_user_payload,
     _pick_to_pair,
+    _system_prompt,
     _Sentence,
     find_clips,
     flatten_words,
@@ -68,6 +69,29 @@ def test_user_payload_includes_timestamp_and_truncates_text():
     # Long sentence is truncated with an ellipsis.
     assert payload["sentences"][0]["text"].endswith("…")
     assert len(payload["sentences"][0]["text"]) <= 240
+
+
+def test_system_prompt_auto_length_prioritizes_completeness():
+    prompt = _system_prompt(None)
+    assert "Completeness matters more than hitting an exact duration." in prompt
+    assert "complete, standalone, viral-sounding clips" in prompt
+    assert "complete but forgettable explanation" in prompt
+    assert "setup" in prompt
+    assert "payoff" in prompt
+
+
+def test_system_prompt_target_range_prefers_complete_thought():
+    prompt = _system_prompt((30, 60))
+    assert "Prefer clips between 30 and 60 seconds." in prompt
+    assert "A slightly longer complete thought" in prompt
+    assert "abrupt incomplete one" in prompt
+
+
+def test_system_prompt_balances_completeness_with_short_form_appeal():
+    prompt = _system_prompt(None)
+    assert "High scores require BOTH completeness and short-form appeal." in prompt
+    assert "Do not give a high score to a complete clip that feels ordinary" in prompt
+    assert "typical TikTok/Reels/Shorts viewer" in prompt
 
 
 def test_pick_to_pair_rehydrates_range():
