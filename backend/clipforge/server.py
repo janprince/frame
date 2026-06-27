@@ -9,6 +9,9 @@ Endpoints
   GET  /jobs/{id}/clips/{n}/file             — stream the rendered MP4
   GET  /jobs/{id}/clips/{n}/subtitles        — download the sidecar .srt
   POST /jobs/{id}/clips/{n}/regenerate       — re-render with a new ClipConfig
+  GET  /jobs/{id}/export/fcpxml               — FCPXML (relinks media by path)
+  GET  /jobs/{id}/export/edl                  — CMX3600 EDL (timeline of clips)
+  GET  /jobs/{id}/export/markers.csv          — clip markers for the source NLE
 """
 from __future__ import annotations
 
@@ -16,7 +19,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from clipforge import __version__
 from clipforge.jobs import kickoff, store
@@ -27,6 +30,7 @@ from clipforge.models import (
     Job,
     UpdateSettingsRequest,
 )
+from clipforge.services import export
 from clipforge.settings import get_settings, redacted, update_settings
 
 app = FastAPI(title="ClipForge Sidecar", version=__version__)
@@ -123,6 +127,63 @@ def get_clip_subtitles(job_id: str, idx: int) -> FileResponse:
         path,
         media_type="application/x-subrip",
         filename=Path(path).name,
+    )
+
+
+def _export_job(job_id: str) -> tuple[Job, float]:
+    """Look the job up and probe its source frame rate for export."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="job not found")
+    if not job.clips:
+        raise HTTPException(status_code=409, detail="job has no clips yet")
+    fps = export.probe_frame_rate(Path(job.source_path))
+    return job, fps
+
+
+@app.get("/jobs/{job_id}/export/fcpxml")
+def export_fcpxml(job_id: str) -> Response:
+    """FCPXML — the reliable Resolve import (relinks media by file path)."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="job not found")
+    if not job.clips:
+        raise HTTPException(status_code=409, detail="job has no clips yet")
+    media = export.probe_media(Path(job.source_path))
+    body = export.build_fcpxml(job, media)
+    stem = Path(job.source_path).stem or "clipforge"
+    return Response(
+        content=body,
+        media_type="application/xml",
+        headers={"Content-Disposition": f'attachment; filename="{stem}.fcpxml"'},
+    )
+
+
+@app.get("/jobs/{job_id}/export/edl")
+def export_edl(job_id: str) -> Response:
+    """CMX3600 EDL — import into Resolve to rebuild a timeline of the clips."""
+    job, fps = _export_job(job_id)
+    body = export.build_edl(job, fps)
+    stem = Path(job.source_path).stem or "clipforge"
+    return Response(
+        content=body,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{stem}.edl"'},
+    )
+
+
+@app.get("/jobs/{job_id}/export/markers.csv")
+def export_markers_csv(job_id: str) -> Response:
+    """CSV of clip markers to drop on a timeline holding the full source."""
+    job, fps = _export_job(job_id)
+    body = export.build_marker_csv(job, fps)
+    stem = Path(job.source_path).stem or "clipforge"
+    return Response(
+        content=body,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{stem}-markers.csv"'
+        },
     )
 
 

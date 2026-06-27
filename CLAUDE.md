@@ -44,13 +44,15 @@ Frame/
         ├── captions.py          ASS + SRT generator, responsive sizing
         ├── keywords.py          viral keyword list (heuristic scorer fallback only)
         ├── settings.py          runtime settings (provider, keys, whisper model)
+        ├── ffmpeg.py            resolves the ffmpeg/ffprobe binary (bundled > PATH)
         ├── fonts/               optional bundled .ttf/.otf; libass picks them up if present
         └── services/
             ├── transcription.py  ffmpeg audio extract + faster-whisper word timestamps
             ├── selection.py      LLM clip finder (preferred path) — see "Pipeline" below
             ├── segmentation.py   mechanical fallback + sentence-boundary snap
             ├── scoring.py        LLM scorer for the fallback path
-            └── rendering.py      single-pass ffmpeg cut → aspect → burn captions
+            ├── rendering.py      single-pass ffmpeg cut → aspect → burn captions
+            └── export.py         EDL + marker-CSV timeline export for DaVinci
 ```
 
 ---
@@ -111,7 +113,10 @@ Key properties of this pipeline to preserve when editing:
 - **SRT is always written when words exist.** Even when `burn_captions=True`, the `.srt` sidecar is produced. `subtitle_path` on the Clip only gets set when the file was actually emitted.
 - **`config` is snapshotted per clip.** `Clip.config` records the config used to render *that specific clip*, which is what the detail view's quick-restyle reads. The regenerate endpoint writes a new config onto the Clip record.
 - **LLM-path sentence count cap.** `selection.MAX_SENTENCES_FOR_LLM = 800` (≈1 hour of speech). Past this the module returns `[]` and the pipeline falls back. Hierarchical chunking is a future-work hook; the comment in `selection.py` flags it.
+- **Never shell out to a bare `"ffmpeg"`/`"ffprobe"`.** Use `clipforge.ffmpeg.ffmpeg_path()` / `ffprobe_path()`. A Finder-launched `.app` gets the minimal launchd PATH (no `/opt/homebrew/bin`), so a bare lookup raises `FileNotFoundError` in the packaged build even though it works under `pnpm tauri dev`. The resolver prefers a binary bundled in the PyInstaller payload (`sys._MEIPASS`), then PATH, then common Homebrew dirs; override with `$CLIPFORGE_FFMPEG`/`$CLIPFORGE_FFPROBE`. `build_sidecar.sh` calls `fetch_ffmpeg.sh` to download a static libass build into `backend/vendor/ffmpeg/<triple>/` (gitignored) and `--add-binary`s it. If that build lacks libass, caption burn-in degrades gracefully (see `has_subtitles_filter`).
 - **Fonts are libass-resolved.** `rendering._fontsdir_option()` returns `backend/clipforge/fonts/` if non-empty, and passes it as `fontsdir` to the `subtitles` filter. Drop `Montserrat-*.ttf` etc. in there to guarantee rendering across machines. Without bundled fonts, libass falls back to system matches.
+- **API keys persist in the macOS Keychain, not on disk.** `src-tauri/src/lib.rs` exposes `get_secret`/`set_secret`/`delete_secret` IPC commands (keyring crate, service `com.clipforge.app`). `app/src/lib/secrets.ts` wraps them; `SettingsDialog` writes the key on save, and `App.tsx` calls `bootstrapSidecarSettings()` on launch to re-push the stored key into the in-memory sidecar via `POST /settings`. The provider choice lives in `localStorage`. The Python side still never writes keys to disk.
+- **DaVinci export.** `services/export.py` turns `Clip.start`/`Clip.end` (source-relative seconds) into three formats: **FCPXML** (`/jobs/{id}/export/fcpxml`, the recommended path — relinks the source by absolute file path, so it imports as a timeline in one step), CMX3600 EDL (`/jobs/{id}/export/edl`, relinks by reel/timecode and *fails* when the source's timecode extents don't match — common with `.mov` recordings), and a marker CSV (`/jobs/{id}/export/markers.csv`). FCPXML times are frame-aligned rationals built from the exact `r_frame_rate` fraction (probed via `export.probe_media`); EDL/CSV use NON-DROP FRAME timecode. Buttons live in `ProcessingPage` header when a job has clips.
 - **Titlebar geometry lives in `lib/windowChrome.ts`.** Both the macOS traffic-light position (set via `trafficLightPosition` in `tauri.conf.json`) and the floating sidebar-toggle button derive their coordinates from the same constants there. The non-obvious bit: Tauri's `trafficLightPosition.y` is *padding added to the titlebar container height*, not a button-frame top — the visible light center lands at `TRAFFIC_LIGHT_Y + 2`. The file's comments explain the math; don't reverse-engineer it again.
 - **`data-tauri-drag-region`** must sit on the sidebar's top inset and the main column's drag strip — both reserve `TITLEBAR_HEIGHT` and let the user drag the window from titlebar negative space. The sidebar body itself must NOT be a drag region.
 - **Icons are Phosphor (`@phosphor-icons/react`).** Use the `weight` prop ("regular" default, "bold" for emphasis, "fill" for play glyphs / sparkles), never `strokeWidth`. The sidebar uses 14px icons (`h-3.5 w-3.5`) at default weight; primary CTAs pair a 14px icon with the label.
@@ -161,6 +166,9 @@ Provider keys live only in the sidecar process memory. The Tauri shell pushes th
 | Adjust button / sidebar row heights          | `components/ui/button.tsx`, `sidebar/Sidebar.tsx`   |
 | Add a new sidebar tool                       | append to `TOOLS` in `sidebar/Sidebar.tsx`          |
 | Add a ⌘K palette command                     | `components/CommandPalette.tsx` (`commands` array)  |
+| Change/bundle the ffmpeg binary              | `clipforge/ffmpeg.py`, `fetch_ffmpeg.sh`, `build_sidecar.sh` |
+| Change API-key persistence                   | `src-tauri/src/lib.rs` (keychain cmds) + `lib/secrets.ts` |
+| Change a timeline-export format              | `services/export.py` + `/export/*` routes in `server.py` |
 | Bundle a font                                | drop `.ttf` into `backend/clipforge/fonts/`         |
 
 ---

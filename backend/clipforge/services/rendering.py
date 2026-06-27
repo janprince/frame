@@ -18,6 +18,7 @@ import subprocess
 from pathlib import Path
 
 from clipforge.captions import write_ass, write_srt
+from clipforge.ffmpeg import ffmpeg_path
 from clipforge.models import AspectRatio, ClipConfig, CropMode, Segment
 
 
@@ -55,7 +56,7 @@ def has_subtitles_filter() -> bool:
     doesn't change during a process lifetime."""
     try:
         out = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-filters"],
+            [ffmpeg_path(), "-hide_banner", "-filters"],
             check=True,
             capture_output=True,
             text=True,
@@ -153,7 +154,7 @@ def render_clip(
     vf = ",".join(vf_parts)
 
     cmd = [
-        "ffmpeg", "-y",
+        ffmpeg_path(), "-y",
         "-ss", f"{segment.start:.3f}",
         "-to", f"{end:.3f}",
         "-i", str(source),

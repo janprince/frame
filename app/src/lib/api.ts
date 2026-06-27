@@ -171,6 +171,21 @@ export async function clipSubtitlesUrl(
   return `${base}/jobs/${jobId}/clips/${idx}/subtitles`;
 }
 
+export async function exportFcpxmlUrl(jobId: string): Promise<string> {
+  const base = await apiBase();
+  return `${base}/jobs/${jobId}/export/fcpxml`;
+}
+
+export async function exportEdlUrl(jobId: string): Promise<string> {
+  const base = await apiBase();
+  return `${base}/jobs/${jobId}/export/edl`;
+}
+
+export async function exportMarkersCsvUrl(jobId: string): Promise<string> {
+  const base = await apiBase();
+  return `${base}/jobs/${jobId}/export/markers.csv`;
+}
+
 export function regenerateClip(
   jobId: string,
   idx: number,
