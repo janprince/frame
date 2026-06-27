@@ -15,6 +15,7 @@ from pathlib import Path
 from threading import RLock
 
 from clipforge.models import (
+    MAX_CLIPS,
     Clip,
     ClipConfig,
     ClipScore,
@@ -106,13 +107,21 @@ class JobStore:
             # seconds past the user-picked max).
             max_dur = float(target_range[1]) if target_range else None
 
+            # How many clips to keep. None ("auto") → up to MAX_CLIPS of
+            # whatever is strong; an int → exactly that many of the best.
+            desired_count = job.config.clip_count_value
+            final_limit = desired_count if desired_count is not None else MAX_CLIPS
+
             self._event(
                 job,
                 JobState.segmenting,
-                f"Finding viral clips with {settings.llm_provider.value}",
+                f"Finding clips with {settings.llm_provider.value}",
             )
             pairs: list[tuple[Segment, ClipScore]] = await selection.find_clips(
-                transcript, settings, target_range=target_range
+                transcript,
+                settings,
+                target_range=target_range,
+                max_clips=desired_count,
             )
 
             if not pairs:
@@ -165,11 +174,11 @@ class JobStore:
             job.segments = [p[0] for p in snapped_pairs]
             self._progress(job, 0.65)
 
-            # Apply the standalone gate and pick the top 5 by final score.
+            # Apply the standalone gate and pick the top `final_limit` by score.
             segs_only = [p[0] for p in snapped_pairs]
             scores_only = [p[1] for p in snapped_pairs]
             top = scoring.pick_top(
-                segs_only, scores_only, limit=5, require_standalone=True
+                segs_only, scores_only, limit=final_limit, require_standalone=True
             )
             if not top:
                 # Everything failed the standalone gate. Fall back to the
@@ -179,7 +188,8 @@ class JobStore:
                     "falling back to unfiltered ranking"
                 )
                 top = scoring.pick_top(
-                    segs_only, scores_only, limit=5, require_standalone=False
+                    segs_only, scores_only, limit=final_limit,
+                    require_standalone=False,
                 )
             self._progress(job, 0.70)
 

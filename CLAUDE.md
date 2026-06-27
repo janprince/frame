@@ -92,6 +92,7 @@ Key properties of this pipeline to preserve when editing:
 {
   aspect_ratio: "9:16" | "1:1" | "16:9",
   clip_length: "auto" | "15-30" | "30-60" | "60-90",    // ranges, not fixed durations
+  clip_count: "auto" | "3" | "5" | "8" | "10",           // "auto" → up to MAX_CLIPS strong clips
   caption_mode: "normal" | "highlighted",                // word-highlight toggle
   font_family: "montserrat" | "inter" | "poppins" | "system",
   caption_size: "responsive_medium",
@@ -104,6 +105,8 @@ Key properties of this pipeline to preserve when editing:
 
 `ClipLength.target_range` parses the enum value into `(min, max)` seconds. `auto` → `None`, which falls back to 15–60s in both paths.
 
+`ClipConfig.clip_count_value` parses the count: `"auto"` → `None` (the LLM is asked for as many genuinely strong, standalone clips as the talk holds; `jobs.py` then keeps up to `models.MAX_CLIPS = 10`), a number → exactly that many of the best (clamped to `MAX_CLIPS`). `selection.find_clips(max_clips=...)` switches the prompt between "return exactly N" and "return up to N strong ones"; `pick_top(limit=final_limit)` applies the final cut.
+
 ---
 
 ## Non-obvious conventions
@@ -112,7 +115,8 @@ Key properties of this pipeline to preserve when editing:
 - **Captions were too big before — keep them responsive.** `captions._compute_metrics` scales off the *shorter edge* of the output resolution (1080 → 59px font). Don't reintroduce literal font sizes.
 - **SRT is always written when words exist.** Even when `burn_captions=True`, the `.srt` sidecar is produced. `subtitle_path` on the Clip only gets set when the file was actually emitted.
 - **`config` is snapshotted per clip.** `Clip.config` records the config used to render *that specific clip*, which is what the detail view's quick-restyle reads. The regenerate endpoint writes a new config onto the Clip record.
-- **LLM-path sentence count cap.** `selection.MAX_SENTENCES_FOR_LLM = 800` (≈1 hour of speech). Past this the module returns `[]` and the pipeline falls back. Hierarchical chunking is a future-work hook; the comment in `selection.py` flags it.
+- **LLM-path sentence count cap.** `selection.MAX_SENTENCES_FOR_LLM = 1600` (≈2 hours of speech — this build targets long spiritual lectures, so the cap is set high to keep them on the LLM path). Past this the module returns `[]` and the pipeline falls back. Hierarchical chunking is a future-work hook; the comment in `selection.py` flags it.
+- **Selection prompt is tuned for spiritual content.** `selection._system_prompt` is written for long lectures/satsangs from a contemporary mystic (Dr. Baffour Jan; in the spirit of Sadhguru/Eckhart Tolle/Mooji/Osho). It looks for complete, standalone *teachings* (setup → unfolding → the insight landing) and favors themes like the Self, awareness/presence, ego, suffering, fear, death, love, surrender, freedom, and the divine — not the generic "viral hook / money / status" framing. It explicitly skips housekeeping (greetings, scheduling, un-quoted audience questions). The output schema (sentence-id ranges + score/standalone/completeness/reasons) is unchanged.
 - **Never shell out to a bare `"ffmpeg"`/`"ffprobe"`.** Use `clipforge.ffmpeg.ffmpeg_path()` / `ffprobe_path()`. A Finder-launched `.app` gets the minimal launchd PATH (no `/opt/homebrew/bin`), so a bare lookup raises `FileNotFoundError` in the packaged build even though it works under `pnpm tauri dev`. The resolver prefers a binary bundled in the PyInstaller payload (`sys._MEIPASS`), then PATH, then common Homebrew dirs; override with `$CLIPFORGE_FFMPEG`/`$CLIPFORGE_FFPROBE`. `build_sidecar.sh` calls `fetch_ffmpeg.sh` to download a static libass build into `backend/vendor/ffmpeg/<triple>/` (gitignored) and `--add-binary`s it. If that build lacks libass, caption burn-in degrades gracefully (see `has_subtitles_filter`).
 - **Fonts are libass-resolved.** `rendering._fontsdir_option()` returns `backend/clipforge/fonts/` if non-empty, and passes it as `fontsdir` to the `subtitles` filter. Drop `Montserrat-*.ttf` etc. in there to guarantee rendering across machines. Without bundled fonts, libass falls back to system matches.
 - **API keys persist in the macOS Keychain, not on disk.** `src-tauri/src/lib.rs` exposes `get_secret`/`set_secret`/`delete_secret` IPC commands (keyring crate, service `com.clipforge.app`). `app/src/lib/secrets.ts` wraps them; `SettingsDialog` writes the key on save, and `App.tsx` calls `bootstrapSidecarSettings()` on launch to re-push the stored key into the in-memory sidecar via `POST /settings`. The provider choice lives in `localStorage`. The Python side still never writes keys to disk.

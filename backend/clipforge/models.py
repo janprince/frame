@@ -30,6 +30,24 @@ class CaptionMode(str, Enum):
     highlighted = "highlighted"
 
 
+# Upper bound on how many clips a single job will return, whatever the
+# requested count. Long lectures yield many strong moments; 10 is a practical
+# ceiling for a "pick the ones you like" grid.
+MAX_CLIPS = 10
+
+
+class ClipCount(str, Enum):
+    # How many clips to surface. `auto` lets the model return as many genuinely
+    # strong, standalone clips as it finds (capped at MAX_CLIPS). The numeric
+    # values request that many of the best. Stored as strings to match the rest
+    # of the wire format (see ClipLength); parse via `ClipConfig.clip_count_value`.
+    auto = "auto"
+    c3 = "3"
+    c5 = "5"
+    c8 = "8"
+    c10 = "10"
+
+
 class FontFamily(str, Enum):
     montserrat = "montserrat"
     inter = "inter"
@@ -75,6 +93,7 @@ class CropMode(str, Enum):
 class ClipConfig(BaseModel):
     aspect_ratio: AspectRatio = AspectRatio.vertical
     clip_length: ClipLength = ClipLength.auto
+    clip_count: ClipCount = ClipCount.auto
     caption_mode: CaptionMode = CaptionMode.normal
     font_family: FontFamily = FontFamily.montserrat
     caption_size: CaptionSize = CaptionSize.responsive_medium
@@ -99,6 +118,17 @@ class ClipConfig(BaseModel):
             return None
         lo, hi = self.clip_length.value.split("-", 1)
         return int(lo), int(hi)
+
+    @property
+    def clip_count_value(self) -> int | None:
+        """Requested clip count, or None for 'auto' (model decides, ≤ MAX_CLIPS).
+
+        Callers treat None as "return up to MAX_CLIPS of whatever is strong";
+        an int is the exact number of best clips to keep (clamped to MAX_CLIPS).
+        """
+        if self.clip_count == ClipCount.auto:
+            return None
+        return min(int(self.clip_count.value), MAX_CLIPS)
 
     @property
     def resolution(self) -> tuple[int, int]:

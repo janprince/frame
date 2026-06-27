@@ -39,22 +39,27 @@ from clipforge.models import (
 from clipforge.services.segmentation import flatten_words
 from clipforge.settings import Settings
 
-# A ~1h podcast transcribes to roughly 400–600 sentences. 800 is a generous
-# ceiling that still fits comfortably in gpt-4o-mini's 128k context with room
-# for the system prompt and response. Past this we fall back to the
-# mechanical pipeline — proper long-form support will need a hierarchical
-# pass (see docstring).
-MAX_SENTENCES_FOR_LLM = 800
+# A ~1h talk transcribes to roughly 400–600 sentences. This product targets
+# long spiritual lectures (often 60–120 min), so the ceiling is set high enough
+# to keep a ~2h lecture on the preferred LLM path rather than degrading to the
+# mechanical fallback. 1600 sentences still fits comfortably in gpt-4o-mini's
+# 128k / claude-haiku's 200k context with room for the system prompt and
+# response. Past this we fall back to the mechanical pipeline — proper
+# long-form support will need a hierarchical pass (see docstring).
+MAX_SENTENCES_FOR_LLM = 1600
 
 # Per-sentence text truncation in the payload — enough to carry meaning,
 # small enough to keep the prompt tight. Most transcribed sentences are well
 # under 200 chars; long monologues get snipped.
 _MAX_SENTENCE_CHARS = 240
 
-# How many clips we ask for. The caller will still cap at `limit` (default
-# 5); asking for a few extra lets `pick_top` drop weak ones without leaving
-# the user with 2 clips when they expected 5.
-_TARGET_PICKS = 8
+# Default number of clips to ask the model for when the caller doesn't specify
+# (i.e. clip_count == "auto"). We ask for a generous batch and let `pick_top`
+# keep the strongest; long lectures comfortably yield this many good moments.
+_DEFAULT_TARGET_PICKS = 10
+
+# Hard ceiling on what we ever ask the model for, mirroring models.MAX_CLIPS.
+_MAX_TARGET_PICKS = 10
 
 _TERMINATORS = (".", "!", "?")
 
@@ -120,74 +125,120 @@ def _build_sentences(transcript: list[TranscriptSegment]) -> list[_Sentence]:
 # LLM prompt + schema
 # ---------------------------------------------------------------------------
 
-def _system_prompt(target_range: tuple[int, int] | None) -> str:
+def _system_prompt(
+    target_range: tuple[int, int] | None,
+    target_picks: int,
+    *,
+    exact_count: bool,
+) -> str:
     if target_range is None:
         length_hint = (
-            "Aim for 15-60 second clips; the ideal range is 20-45s. "
-            "Completeness matters more than hitting an exact duration."
+            "Aim for 20-75 second clips; the ideal range is 30-60s. A spiritual "
+            "insight usually needs a little room to breathe — the setup, the "
+            "turn, and the landing. Completeness matters far more than hitting an "
+            "exact duration."
         )
     else:
         lo, hi = target_range
         length_hint = (
             f"Prefer clips between {lo} and {hi} seconds. "
-            "Stay inside that range when possible, but do not cut off the setup "
-            "or payoff just to satisfy duration. A slightly longer complete "
-            "thought is better than an abrupt incomplete one."
+            "Stay inside that range when possible, but do not cut off the "
+            "build-up or the landing of the insight just to satisfy duration. A "
+            "slightly longer complete teaching is far better than an abrupt, "
+            "half-finished one."
         )
+
+    if exact_count:
+        count_hint = (
+            f"Return exactly {target_picks} clips — the {target_picks} strongest, "
+            "most self-contained teaching moments in the talk. If fewer than "
+            f"{target_picks} truly stand alone, return only the ones that do "
+            "rather than padding with weak picks."
+        )
+    else:
+        count_hint = (
+            f"Return as many genuinely strong, standalone clips as the talk "
+            f"contains, up to {target_picks}. A long lecture usually holds many "
+            "such moments — do not artificially limit yourself, but never include "
+            "a clip that is ordinary, repetitive, or incomplete just to reach a "
+            "number."
+        )
+
     return (
-        "You are an expert short-form video editor. Your job is to find the "
-        "best complete, standalone, viral-sounding clips hidden inside a "
-        "long-form transcript.\n\n"
-        "Input: a numbered list of spoken sentences from the video. Each entry "
+        "You are an expert editor who cuts short-form clips from the talks of a "
+        "contemporary spiritual master and mystic (in the spirit of teachers "
+        "like Sadhguru, Eckhart Tolle, Mooji, and Osho). The source is a long "
+        "lecture, satsang, or sitting. Your job is to find the complete, "
+        "standalone moments of insight that would move and awaken a viewer on "
+        "their own, with no other context.\n\n"
+        "Input: a numbered list of spoken sentences from the talk. Each entry "
         "has an integer id `i`, a timestamp `t` in mm:ss, and the sentence text. "
         "You must return sentence-id ranges only, never timestamps.\n\n"
-        f"Find up to {_TARGET_PICKS} spans of consecutive sentences that would "
-        "make excellent standalone short-form clips. "
-        f"{length_hint}\n\n"
-        "A great clip is both complete and compelling. It is not just an "
-        "interesting line, and it is not a complete but forgettable explanation. "
-        "It should contain:\n"
-        "  - setup: enough context for a cold viewer to understand the situation\n"
-        "  - hook: the first sentence creates curiosity, tension, surprise, or stakes\n"
-        "  - development: the idea builds, explains, contrasts, or escalates\n"
-        "  - payoff: the point lands with a conclusion, reveal, lesson, punchline, "
-        "decision, warning, or emotional beat\n\n"
+        f"{count_hint} {length_hint}\n\n"
+        "What makes a great spiritual clip:\n"
+        "  - It carries one whole teaching, pointer, or realization — a single "
+        "thread the speaker opens, deepens, and lands.\n"
+        "  - It can be understood cold, by someone who never heard the rest of "
+        "the lecture.\n"
+        "  - The opening line draws the listener in: a striking question, a "
+        "reframe of how they see themselves or their suffering, a paradox, a "
+        "bold or tender truth, or a gentle invitation inward.\n"
+        "  - The body unfolds the point — it explains, contrasts, illustrates "
+        "with an image or story, or builds toward a turn.\n"
+        "  - It lands: a realization, a resolution of the question, a piece of "
+        "guidance, a quiet punchline, or an emotional/contemplative beat that "
+        "leaves the listener with something to sit with.\n\n"
+        "Resonant themes to favor (this audience cares about these): the true "
+        "Self and self-realization, awareness and presence, the ego and "
+        "identity, the mind and thought, suffering and its end, fear, death and "
+        "impermanence, desire and attachment, love and compassion, surrender and "
+        "letting go, stillness and silence, freedom and liberation, God / the "
+        "divine / the Great Spirit, meaning, grace, and the difference between "
+        "belief or knowledge and direct experience.\n\n"
         "Rank clips by this priority order:\n"
-        "  1. complete standalone thought with a clear payoff\n"
-        "  2. strong first-sentence hook that would stop a short-form viewer\n"
-        "  3. intrigue: curiosity gap, bold claim, reversal, confession, tension, "
-        "or an unresolved question that gets answered inside the clip\n"
-        "  4. emotional intensity, conflict, surprise, stakes, or vulnerability\n"
-        "  5. broad resonance: money, relationships, power, regret, fear, success, "
-        "identity, status, failure, ambition\n"
-        "  6. tightness: no unnecessary lead-in or trailing filler\n\n"
+        "  1. a complete, standalone teaching that fully lands its point\n"
+        "  2. an opening line that arrests attention or reframes the listener's "
+        "experience\n"
+        "  3. depth and universality: it speaks to something every human "
+        "wrestles with — suffering, fear, the self, love, death, freedom\n"
+        "  4. a memorable turn: a paradox, a reversal of common assumption, a "
+        "vivid image or metaphor, or a quotable line of wisdom\n"
+        "  5. emotional or contemplative resonance: stillness, awe, tenderness, "
+        "relief, recognition, or a felt shift\n"
+        "  6. tightness: no unnecessary lead-in, housekeeping, or trailing "
+        "filler\n\n"
         "Hard rules:\n"
         "  - Only choose consecutive sentence ranges.\n"
         "  - Do not start after the real setup has already happened.\n"
         "  - Do not start with unclear references such as 'this', 'that', 'it', "
         "'he', 'she', 'they', 'because', or 'and then' unless the meaning is "
         "clear within the selected span.\n"
-        "  - Do not pick a span that depends on context outside the range.\n"
-        "  - Do not end before the main idea lands. Extend through the closing "
-        "sentence of the idea.\n"
+        "  - Do not pick a span that depends on context outside the range (e.g. "
+        "a point that only makes sense if you heard an earlier story or "
+        "question).\n"
+        "  - Avoid logistics and housekeeping: greetings, scheduling, references "
+        "to 'yesterday's session', names of people in the room, audience "
+        "questions whose wording isn't included, or organizational announcements.\n"
+        "  - Do not end before the insight lands. Extend through the closing "
+        "sentence of the thought.\n"
         "  - Picks must not overlap in sentence-id range.\n"
-        "  - Prefer the tightest span that still preserves the full setup, build, "
-        "and payoff.\n"
-        "  - If a moment is catchy but incomplete, either expand it until complete "
-        "or do not select it.\n\n"
+        "  - Prefer the tightest span that still preserves the full setup, "
+        "unfolding, and landing.\n"
+        "  - If a moment is striking but incomplete, either expand it until it is "
+        "whole or do not select it.\n\n"
         "Use scoring this way:\n"
-        "  - score: viral potential from 0-100 after considering hook, emotion, "
-        "stakes, and shareability\n"
-        "  - standalone: true only if a viewer can understand the clip cold\n"
-        "  - completeness: 0-100 for how fully the thought resolves\n"
-        "  - High scores require BOTH completeness and short-form appeal. Do not "
-        "give a high score to a complete clip that feels ordinary, informational, "
-        "or low-stakes.\n"
-        "  - A clip can be complete but still score low if the first sentence is "
-        "flat or the idea is unlikely to interest a typical TikTok/Reels/Shorts "
-        "viewer.\n"
-        "  - A clip with a great hook but missing setup or payoff must have low "
-        "completeness and standalone=false\n\n"
+        "  - score: 0-100 overall strength as a standalone spiritual clip, after "
+        "weighing depth, the opening line, universality, and how much it lands.\n"
+        "  - standalone: true only if a viewer can fully understand the clip "
+        "cold.\n"
+        "  - completeness: 0-100 for how fully the teaching resolves.\n"
+        "  - High scores require BOTH completeness and genuine depth or beauty. "
+        "Do not give a high score to a complete but ordinary, purely "
+        "informational, or merely organizational passage.\n"
+        "  - A clip can be complete but still score low if the opening is flat or "
+        "the point is mundane.\n"
+        "  - A clip with a striking opening but missing setup or landing must "
+        "have low completeness and standalone=false.\n\n"
         "For each pick return:\n"
         "  - start_i, end_i: inclusive sentence-id range\n"
         "  - score: number from 0-100\n"
@@ -362,8 +413,16 @@ async def find_clips(
     settings: Settings,
     *,
     target_range: tuple[int, int] | None = None,
+    max_clips: int | None = None,
 ) -> list[tuple[Segment, ClipScore]]:
-    """Ask the configured LLM to find viral clips in the transcript.
+    """Ask the configured LLM to find strong standalone clips in the transcript.
+
+    `max_clips` controls how many picks we request:
+        • None  → "auto": ask for up to `_DEFAULT_TARGET_PICKS` and let the
+          model return as many genuinely strong clips as the talk holds.
+        • int   → ask for exactly that many of the best (clamped to
+          `_MAX_TARGET_PICKS`).
+    The caller still applies the standalone gate and the final top-N cut.
 
     Returns a list of (segment, score) pairs. Returns an empty list when:
         • no LLM is configured (heuristic provider, or missing key),
@@ -374,6 +433,11 @@ async def find_clips(
     """
     if not transcript:
         return []
+
+    exact_count = max_clips is not None
+    target_picks = (
+        min(max_clips, _MAX_TARGET_PICKS) if exact_count else _DEFAULT_TARGET_PICKS
+    )
 
     sentences = _build_sentences(transcript)
     if not sentences or len(sentences) > MAX_SENTENCES_FOR_LLM:
@@ -392,7 +456,9 @@ async def find_clips(
     if provider == LLMProvider.anthropic and not settings.anthropic_api_key:
         return []
 
-    system_prompt = _system_prompt(target_range)
+    system_prompt = _system_prompt(
+        target_range, target_picks, exact_count=exact_count
+    )
     payload = _build_user_payload(sentences)
 
     try:

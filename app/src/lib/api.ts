@@ -15,6 +15,9 @@ export type JobState =
 
 export type AspectRatio = "9:16" | "1:1" | "16:9";
 export type ClipLength = "auto" | "15-30" | "30-60" | "60-90";
+// "auto" lets the AI return as many strong clips as the talk holds (max 10);
+// a number requests exactly that many of the best.
+export type ClipCount = "auto" | "3" | "5" | "8" | "10";
 export type CaptionMode = "normal" | "highlighted";
 export type FontFamily = "montserrat" | "inter" | "poppins" | "system";
 export type CaptionSize = "responsive_medium";
@@ -24,6 +27,7 @@ export type CropMode = "center" | "face" | "smart";
 export interface OutputConfig {
   aspect_ratio: AspectRatio;
   clip_length: ClipLength;
+  clip_count: ClipCount;
   caption_mode: CaptionMode;
   font_family: FontFamily;
   caption_size: CaptionSize;
@@ -35,6 +39,7 @@ export interface OutputConfig {
 export const DEFAULT_CONFIG: OutputConfig = {
   aspect_ratio: "9:16",
   clip_length: "auto",
+  clip_count: "auto",
   caption_mode: "normal",
   font_family: "montserrat",
   caption_size: "responsive_medium",

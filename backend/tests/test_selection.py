@@ -72,26 +72,39 @@ def test_user_payload_includes_timestamp_and_truncates_text():
 
 
 def test_system_prompt_auto_length_prioritizes_completeness():
-    prompt = _system_prompt(None)
-    assert "Completeness matters more than hitting an exact duration." in prompt
-    assert "complete, standalone, viral-sounding clips" in prompt
-    assert "complete but forgettable explanation" in prompt
-    assert "setup" in prompt
-    assert "payoff" in prompt
+    prompt = _system_prompt(None, 10, exact_count=False)
+    assert "Completeness matters far more than hitting an exact duration." in prompt
+    assert "spiritual master and mystic" in prompt
+    assert "standalone" in prompt
+    assert "lands" in prompt
 
 
 def test_system_prompt_target_range_prefers_complete_thought():
-    prompt = _system_prompt((30, 60))
+    prompt = _system_prompt((30, 60), 10, exact_count=False)
     assert "Prefer clips between 30 and 60 seconds." in prompt
-    assert "A slightly longer complete thought" in prompt
-    assert "abrupt incomplete one" in prompt
+    assert "slightly longer complete teaching" in prompt
+    assert "half-finished" in prompt
 
 
-def test_system_prompt_balances_completeness_with_short_form_appeal():
-    prompt = _system_prompt(None)
-    assert "High scores require BOTH completeness and short-form appeal." in prompt
-    assert "Do not give a high score to a complete clip that feels ordinary" in prompt
-    assert "typical TikTok/Reels/Shorts viewer" in prompt
+def test_system_prompt_auto_count_asks_for_as_many_strong_clips():
+    prompt = _system_prompt(None, 10, exact_count=False)
+    assert "as many genuinely strong, standalone clips" in prompt
+    assert "up to 10" in prompt
+
+
+def test_system_prompt_exact_count_requests_a_fixed_number():
+    prompt = _system_prompt(None, 5, exact_count=True)
+    assert "Return exactly 5 clips" in prompt
+
+
+def test_system_prompt_favors_spiritual_themes():
+    prompt = _system_prompt(None, 10, exact_count=False)
+    assert "self-realization" in prompt
+    assert "ego" in prompt
+    assert "suffering" in prompt
+    # No leftover TikTok/viral framing from the generic prompt.
+    assert "viral" not in prompt
+    assert "TikTok" not in prompt
 
 
 def test_pick_to_pair_rehydrates_range():

@@ -5,6 +5,7 @@ import {
   type AspectRatio,
   type CaptionMode,
   type CaptionPosition,
+  type ClipCount,
   type ClipLength,
   type FontFamily,
   type OutputConfig,
@@ -28,6 +29,14 @@ const LENGTH: readonly SegmentedOption<ClipLength>[] = [
   { value: "15-30", label: "15–30s", hint: "Short punch-ins" },
   { value: "30-60", label: "30–60s", hint: "Sweet spot for Reels / Shorts" },
   { value: "60-90", label: "60–90s", hint: "Longer storytelling" },
+];
+
+const COUNT: readonly SegmentedOption<ClipCount>[] = [
+  { value: "auto", label: "Auto", hint: "AI returns every strong clip (up to 10)" },
+  { value: "3", label: "3", hint: "Top 3 clips" },
+  { value: "5", label: "5", hint: "Top 5 clips" },
+  { value: "8", label: "8", hint: "Top 8 clips" },
+  { value: "10", label: "10", hint: "Top 10 clips" },
 ];
 
 const CAPTION_MODE: readonly SegmentedOption<CaptionMode>[] = [
@@ -101,6 +110,14 @@ export function OutputConfigPanel({ value, onChange, disabled }: Props) {
           />
         </Field>
       </div>
+
+      <Field label="Clips">
+        <Segmented
+          value={value.clip_count}
+          options={COUNT}
+          onChange={(v) => set("clip_count", v)}
+        />
+      </Field>
 
       <Field label="Captions">
         <Segmented
