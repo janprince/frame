@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus } from "@phosphor-icons/react";
+import { Plus, Export, ListBullets } from "@phosphor-icons/react";
+import { save } from "@tauri-apps/plugin-dialog";
 import {
   DEFAULT_CONFIG,
+  exportEdlUrl,
+  exportFcpxmlUrl,
+  exportMarkersCsvUrl,
   getJob,
   type Clip,
   type Job,
@@ -82,6 +86,41 @@ export function ProcessingPage({ jobId, onNew }: Props) {
   const currentIdx = job ? ORDER.indexOf(job.state) : -1;
   const isDone = job?.state === "done";
   const isError = job?.state === "error";
+  const hasClips = !!job && job.clips.length > 0;
+
+  const [exportErr, setExportErr] = useState<string | null>(null);
+
+  // Stem of the source filename, used as the default export name.
+  const sourceStem = useMemo(() => {
+    const name = job?.source_path.split("/").pop() ?? "clipforge";
+    return name.replace(/\.[^.]+$/, "") || "clipforge";
+  }, [job?.source_path]);
+
+  async function downloadExport(
+    urlPromise: Promise<string>,
+    defaultName: string,
+    ext: string,
+    filterName: string,
+  ) {
+    setExportErr(null);
+    try {
+      const target = await save({
+        defaultPath: defaultName,
+        filters: [{ name: filterName, extensions: [ext] }],
+      });
+      if (!target) return;
+      const res = await fetch(await urlPromise);
+      if (!res.ok) {
+        setExportErr(`Export failed (${res.status}).`);
+        return;
+      }
+      const buf = new Uint8Array(await res.arrayBuffer());
+      const { writeFile } = await import("@tauri-apps/plugin-fs");
+      await writeFile(target, buf);
+    } catch (e) {
+      setExportErr(String(e));
+    }
+  }
 
   function handleClipUpdated(idx: number, updated: Clip) {
     setJob((prev) => {
@@ -105,11 +144,71 @@ export function ProcessingPage({ jobId, onNew }: Props) {
           </h1>
           <p className="text-[13px] text-text-subtle">Job {jobId}</p>
         </div>
-        <Button variant="secondary" onClick={onNew}>
-          <Plus className="h-3.5 w-3.5" weight="bold" />
-          New clip
-        </Button>
+        <div className="flex items-center gap-2">
+          {hasClips && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Export FCPXML — recommended: imports into DaVinci Resolve as a timeline and relinks your source automatically"
+                onClick={() =>
+                  downloadExport(
+                    exportFcpxmlUrl(jobId),
+                    `${sourceStem}.fcpxml`,
+                    "fcpxml",
+                    "FCPXML",
+                  )
+                }
+              >
+                <Export className="h-3.5 w-3.5" />
+                FCPXML
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Export a DaVinci Resolve EDL — relinks by timecode (use FCPXML if clips come in offline)"
+                onClick={() =>
+                  downloadExport(
+                    exportEdlUrl(jobId),
+                    `${sourceStem}.edl`,
+                    "edl",
+                    "EDL",
+                  )
+                }
+              >
+                <Export className="h-3.5 w-3.5" />
+                EDL
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Export clip markers (CSV) for your source timeline"
+                onClick={() =>
+                  downloadExport(
+                    exportMarkersCsvUrl(jobId),
+                    `${sourceStem}-markers.csv`,
+                    "csv",
+                    "CSV",
+                  )
+                }
+              >
+                <ListBullets className="h-3.5 w-3.5" />
+                Markers
+              </Button>
+            </>
+          )}
+          <Button variant="secondary" onClick={onNew}>
+            <Plus className="h-3.5 w-3.5" weight="bold" />
+            New clip
+          </Button>
+        </div>
       </header>
+
+      {exportErr && (
+        <div className="mb-6 rounded-md border border-error/40 bg-error/10 p-3 text-xs text-error">
+          {exportErr}
+        </div>
+      )}
 
       <section className="mb-10 rounded-lg border border-border bg-panel p-6">
         <Stepper currentIdx={isDone ? ORDER.length : currentIdx} hasError={isError} />

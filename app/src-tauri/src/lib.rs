@@ -20,6 +20,37 @@ use tokio::sync::{watch, Mutex};
 // Populated once the sidecar prints its port. `None` means "not yet known".
 static API_URL: OnceCell<watch::Receiver<Option<String>>> = OnceCell::new();
 
+// Secret storage in the macOS Keychain. The frontend persists provider API
+// keys here (service = bundle id, account = the key name) and re-pushes them to
+// the in-memory Python sidecar on startup via POST /settings, so the user only
+// enters a key once.
+const KEYCHAIN_SERVICE: &str = "com.clipforge.app";
+
+#[tauri::command]
+fn get_secret(key: String) -> Result<Option<String>, String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key).map_err(|e| e.to_string())?;
+    match entry.get_password() {
+        Ok(v) => Ok(Some(v)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+fn set_secret(key: String, value: String) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key).map_err(|e| e.to_string())?;
+    entry.set_password(&value).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_secret(key: String) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key).map_err(|e| e.to_string())?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 #[tauri::command]
 async fn get_api_url() -> Result<String, String> {
     let base = API_URL
@@ -130,7 +161,12 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_api_url])
+        .invoke_handler(tauri::generate_handler![
+            get_api_url,
+            get_secret,
+            set_secret,
+            delete_secret
+        ])
         .run(tauri::generate_context!())
         .expect("error while running ClipForge");
 }

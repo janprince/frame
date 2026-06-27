@@ -15,6 +15,13 @@ import {
   type LLMProvider,
   type ProviderSettings,
 } from "@/lib/api";
+import {
+  ANTHROPIC_KEY,
+  OPENAI_KEY,
+  getStoredProvider,
+  setSecret,
+  setStoredProvider,
+} from "@/lib/secrets";
 
 interface SettingsDialogProps {
   /** Custom trigger element (e.g. a rail button). Falls back to a gear icon. */
@@ -31,7 +38,9 @@ export function SettingsDialog({ trigger }: SettingsDialogProps = {}) {
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState<ProviderSettings | null>(null);
 
-  const [provider, setProvider] = useState<LLMProvider>("openai");
+  const [provider, setProvider] = useState<LLMProvider>(
+    () => getStoredProvider() ?? "openai",
+  );
   const [openaiKey, setOpenaiKey] = useState("");
   const [anthropicKey, setAnthropicKey] = useState("");
 
@@ -63,6 +72,10 @@ export function SettingsDialog({ trigger }: SettingsDialogProps = {}) {
       if (openaiKey.trim()) payload.openai_api_key = openaiKey.trim();
       if (anthropicKey.trim()) payload.anthropic_api_key = anthropicKey.trim();
       const next = await updateSettings(payload);
+      // Persist for next launch: keys to the Keychain, provider to localStorage.
+      setStoredProvider(provider);
+      if (openaiKey.trim()) await setSecret(OPENAI_KEY, openaiKey.trim());
+      if (anthropicKey.trim()) await setSecret(ANTHROPIC_KEY, anthropicKey.trim());
       setLoaded(next);
       setOpenaiKey("");
       setAnthropicKey("");

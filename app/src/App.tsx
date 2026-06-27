@@ -39,6 +39,7 @@ import {
   type ToolId,
 } from "@/components/sidebar/Sidebar";
 import { cn } from "@/lib/utils";
+import { bootstrapSidecarSettings } from "@/lib/secrets";
 import {
   SIDEBAR_TOGGLE_LEFT,
   SIDEBAR_TOGGLE_SIZE,
@@ -61,6 +62,12 @@ export default function App() {
     }
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // Re-push the persisted API key (Keychain) + provider into the freshly
+  // started sidecar so the user doesn't re-enter it each launch.
+  useEffect(() => {
+    void bootstrapSidecarSettings();
+  }, []);
 
   useEffect(() => {
     try {

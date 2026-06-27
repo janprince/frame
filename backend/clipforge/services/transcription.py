@@ -11,6 +11,7 @@ from pathlib import Path
 
 from faster_whisper import WhisperModel
 
+from clipforge.ffmpeg import ffmpeg_path
 from clipforge.models import TranscriptSegment, Word
 
 # Lazily-loaded singleton — loading the model takes ~2s even from cache.
@@ -31,7 +32,7 @@ def extract_audio(src: Path, out_wav: Path) -> Path:
     """Pull mono 16kHz WAV from any ffmpeg-readable input."""
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
-        "ffmpeg", "-y", "-i", str(src),
+        ffmpeg_path(), "-y", "-i", str(src),
         "-vn", "-ac", "1", "-ar", "16000",
         "-f", "wav", str(out_wav),
     ]
