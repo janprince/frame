@@ -30,6 +30,19 @@ class CaptionMode(str, Enum):
     highlighted = "highlighted"
 
 
+class VerticalTemplate(str, Enum):
+    # Existing edge-to-edge centre crop.
+    full_frame = "full_frame"
+    # Black title band, contained landscape video, captions in the lower band.
+    teaching = "teaching"
+    # A restrained inset portrait crop on a dark canvas.
+    focus = "focus"
+    # Video-led upper frame with a dedicated caption panel below.
+    editorial = "editorial"
+    # White hook band with a tall social-safe crop and captions on picture.
+    social_focus = "social_focus"
+
+
 # Upper bound on how many clips a single job will return, whatever the
 # requested count. Long lectures yield many strong moments; 10 is a practical
 # ceiling for a "pick the ones you like" grid.
@@ -58,10 +71,26 @@ class FontFamily(str, Enum):
 
 
 class CaptionSize(str, Enum):
-    # Only one profile today — responsive scaling tuned for mobile playback.
-    # Kept as an enum so callers can add small/large presets later without
-    # changing the wire format.
+    responsive_small = "responsive_small"
     responsive_medium = "responsive_medium"
+    responsive_large = "responsive_large"
+
+
+class CaptionCase(str, Enum):
+    uppercase = "uppercase"
+    sentence = "sentence"
+
+
+class CaptionAccent(str, Enum):
+    gold = "gold"
+    yellow = "yellow"
+    cyan = "cyan"
+    white = "white"
+
+
+class CaptionBackground(str, Enum):
+    none = "none"
+    translucent = "translucent"
 
 
 class CaptionPosition(str, Enum):
@@ -95,9 +124,13 @@ class ClipConfig(BaseModel):
     clip_length: ClipLength = ClipLength.auto
     clip_count: ClipCount = ClipCount.auto
     caption_mode: CaptionMode = CaptionMode.normal
+    vertical_template: VerticalTemplate = VerticalTemplate.full_frame
     font_family: FontFamily = FontFamily.montserrat
     caption_size: CaptionSize = CaptionSize.responsive_medium
     caption_position: CaptionPosition = CaptionPosition.bottom
+    caption_case: CaptionCase = CaptionCase.uppercase
+    caption_accent: CaptionAccent = CaptionAccent.gold
+    caption_background: CaptionBackground = CaptionBackground.none
     # When False the video is rendered without burned captions and a `.srt`
     # file is written alongside it for external editing.
     burn_captions: bool = True
@@ -194,6 +227,12 @@ class ClipScore(BaseModel):
     # rating of how self-contained the clip feels.
     standalone: bool = True
     completeness: float = Field(default=50.0, ge=0, le=100)
+    # Short, faithful editorial title for title-bearing vertical templates.
+    # It is generated from the selected teaching, never from external context.
+    hook_title: str = ""
+    # One-sentence articulation of the teaching's central point. This forces
+    # the selector to verify that a picked span actually says something whole.
+    core_point: str = ""
 
 
 class Clip(BaseModel):
@@ -203,6 +242,7 @@ class Clip(BaseModel):
     text: str
     score: float
     reasons: list[str] = Field(default_factory=list)
+    hook_title: str = ""
     preview_path: str | None = None
     download_path: str | None = None
     # Sidecar subtitle file (`.srt`). Written whenever `burn_captions=False`

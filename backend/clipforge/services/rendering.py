@@ -19,7 +19,14 @@ from pathlib import Path
 
 from clipforge.captions import write_ass, write_srt
 from clipforge.ffmpeg import ffmpeg_path
-from clipforge.models import AspectRatio, ClipConfig, CropMode, Segment
+from clipforge.models import (
+    AspectRatio,
+    CaptionPosition,
+    ClipConfig,
+    CropMode,
+    Segment,
+    VerticalTemplate,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -81,8 +88,12 @@ def _run_ffmpeg(cmd: list[str], cwd: Path | None = None) -> None:
         ) from None
 
 
-def build_aspect_filter(aspect: AspectRatio, crop: CropMode) -> str:
-    """Scale + crop to the aspect ratio's target resolution with cover behavior."""
+def build_aspect_filter(
+    aspect: AspectRatio,
+    crop: CropMode,
+    vertical_template: VerticalTemplate = VerticalTemplate.full_frame,
+) -> str:
+    """Build the visual canvas for the selected aspect and vertical template."""
     w, h = {
         AspectRatio.vertical: (1080, 1920),
         AspectRatio.square: (1080, 1080),
@@ -90,6 +101,41 @@ def build_aspect_filter(aspect: AspectRatio, crop: CropMode) -> str:
     }[aspect]
     # `crop` ignored for now — placeholder for future face-tracked offsets.
     _ = crop
+    if aspect == AspectRatio.vertical:
+        if vertical_template == VerticalTemplate.teaching:
+            # A 16:9 teaching window between two calm black fields. The title
+            # is drawn into the upper field and captions live in the lower one.
+            return (
+                "scale=1080:720:force_original_aspect_ratio=decrease,"
+                "pad=1080:720:(ow-iw)/2:(oh-ih)/2:color=0x09090b,"
+                "pad=1080:1920:0:420:color=0x050506"
+            )
+        if vertical_template == VerticalTemplate.focus:
+            # Keep the familiar portrait crop but give it a deliberate inset
+            # frame, useful for intimate, single-speaker teachings.
+            return (
+                "scale=940:1540:force_original_aspect_ratio=increase,"
+                "crop=940:1540,"
+                "pad=1080:1920:70:190:color=0x0d0d10"
+            )
+        if vertical_template == VerticalTemplate.editorial:
+            # Picture leads in the upper two thirds; the lower solid panel
+            # guarantees calm, readable captions on visually busy footage.
+            return (
+                "scale=1080:1280:force_original_aspect_ratio=increase,"
+                "crop=1080:1280,"
+                "pad=1080:1920:0:0:color=0x111116"
+            )
+        if vertical_template == VerticalTemplate.social_focus:
+            # A 4:5-ish centre crop carries much more of the speaker than the
+            # landscape teaching frame. White above holds the hook; the small
+            # black footer stays clear of Reels/TikTok account chrome.
+            return (
+                "scale=1080:1360:force_original_aspect_ratio=increase,"
+                "crop=1080:1360,"
+                "pad=1080:1720:0:360:color=0xffffff,"
+                "pad=1080:1920:0:0:color=0x050506"
+            )
     return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
 
 
@@ -112,6 +158,7 @@ def render_clip(
     out_path: Path,
     *,
     config: ClipConfig,
+    hook_title: str = "",
 ) -> Path:
     """Cut segment, conform to aspect, burn captions (optional), write SRT.
 
@@ -124,7 +171,18 @@ def render_clip(
     srt_path = out_path.with_suffix(".srt")
 
     end = _clip_end(segment, config.target_range)
-    vf_parts = [build_aspect_filter(config.aspect_ratio, config.crop_mode)]
+    vertical_template = (
+        config.vertical_template
+        if config.aspect_ratio == AspectRatio.vertical
+        else VerticalTemplate.full_frame
+    )
+    vf_parts = [
+        build_aspect_filter(
+            config.aspect_ratio,
+            config.crop_mode,
+            vertical_template,
+        )
+    ]
 
     # Always emit a sidecar SRT — cheap, and needed when burn_captions=False.
     if segment.words:
@@ -133,6 +191,16 @@ def render_clip(
     # Burn captions via libass when requested + supported.
     wants_burn = config.burn_captions and bool(segment.words)
     if wants_burn and has_subtitles_filter():
+        caption_position = (
+            config.caption_position
+            if vertical_template
+            not in (
+                VerticalTemplate.teaching,
+                VerticalTemplate.editorial,
+                VerticalTemplate.social_focus,
+            )
+            else CaptionPosition.bottom
+        )
         write_ass(
             segment.words,
             clip_start=segment.start,
@@ -140,7 +208,13 @@ def render_clip(
             mode=config.caption_mode,
             font=config.font_family,
             size=config.caption_size,
-            position=config.caption_position,
+            position=caption_position,
+            text_case=config.caption_case,
+            accent=config.caption_accent,
+            background=config.caption_background,
+            vertical_template=vertical_template,
+            hook_title=hook_title,
+            clip_duration=max(0.0, end - segment.start),
             resolution=config.resolution,
         )
         # Pass bare filename — ffmpeg's cwd is set to out_path.parent below.

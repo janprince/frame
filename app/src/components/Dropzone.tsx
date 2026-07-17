@@ -13,6 +13,7 @@ export function Dropzone({ onFile, disabled }: Props) {
   const [hover, setHover] = useState(false);
 
   useEffect(() => {
+    if (typeof (window as any).__TAURI_INTERNALS__ === "undefined") return;
     let unlisten: (() => void) | undefined;
     getCurrentWebview()
       .onDragDropEvent((event) => {

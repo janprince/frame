@@ -6,7 +6,17 @@ from clipforge.captions import (
     write_ass,
     write_srt,
 )
-from clipforge.models import CaptionMode, CaptionPosition, FontFamily, Word
+from clipforge.models import (
+    CaptionAccent,
+    CaptionBackground,
+    CaptionCase,
+    CaptionMode,
+    CaptionPosition,
+    CaptionSize,
+    FontFamily,
+    VerticalTemplate,
+    Word,
+)
 
 
 def _sample_words() -> list[Word]:
@@ -66,7 +76,87 @@ def test_highlighted_mode_emits_per_word_overlay(tmp_path: Path):
     text = out.read_text()
     dialogue = [l for l in text.splitlines() if l.startswith("Dialogue:")]
     assert len(dialogue) == 4  # one line per word
-    assert all("\\c&H0000F0FF" in l for l in dialogue)
+    assert all("\\c&H005DC9F4" in l for l in dialogue)
+
+
+def test_highlight_colour_is_configurable(tmp_path: Path):
+    out = write_ass(
+        _sample_words(),
+        clip_start=10.0,
+        out=tmp_path / "cyan.ass",
+        mode=CaptionMode.highlighted,
+        accent=CaptionAccent.cyan,
+    )
+    assert "\\c&H00F0DC4D" in out.read_text()
+
+
+def test_sentence_case_and_translucent_backplate(tmp_path: Path):
+    out = write_ass(
+        _sample_words(),
+        clip_start=10.0,
+        out=tmp_path / "sentence.ass",
+        text_case=CaptionCase.sentence,
+        background=CaptionBackground.translucent,
+    )
+    text = out.read_text()
+    style = next(l for l in text.splitlines() if l.startswith("Style: Clip"))
+    assert "I lost money fast." in text
+    assert style.split(",")[15] == "3"
+
+
+def test_teaching_template_adds_static_hook_title(tmp_path: Path):
+    out = write_ass(
+        _sample_words(),
+        clip_start=10.0,
+        out=tmp_path / "teaching.ass",
+        vertical_template=VerticalTemplate.teaching,
+        hook_title="Why the mind cannot be free",
+        clip_duration=8.0,
+    )
+    text = out.read_text()
+    clip_style = next(l for l in text.splitlines() if l.startswith("Style: Clip"))
+    hook_style = next(l for l in text.splitlines() if l.startswith("Style: Hook"))
+    assert "Style: Hook" in text
+    assert "WHY THE MIND CANNOT BE FREE" in text
+    assert "Dialogue: 0,0:00:00.00,0:00:08.00,Hook" in text
+    assert clip_style.split(",")[21] == "520"
+    assert hook_style.split(",")[21] == "245"
+
+
+def test_social_focus_uses_black_title_and_captions_on_picture(tmp_path: Path):
+    out = write_ass(
+        _sample_words(),
+        clip_start=10.0,
+        out=tmp_path / "social.ass",
+        vertical_template=VerticalTemplate.social_focus,
+        hook_title="Why peace is already here",
+        clip_duration=8.0,
+    )
+    text = out.read_text()
+    clip_style = next(l for l in text.splitlines() if l.startswith("Style: Clip"))
+    hook_style = next(l for l in text.splitlines() if l.startswith("Style: Hook"))
+    assert "Why peace is already here" in text
+    assert clip_style.split(",")[21] == "430"
+    assert hook_style.split(",")[3] == "&H00000000"
+    assert hook_style.split(",")[21] == "140"
+
+
+def test_responsive_size_profiles_have_meaningful_spread(tmp_path: Path):
+    sizes = []
+    for profile in (
+        CaptionSize.responsive_small,
+        CaptionSize.responsive_medium,
+        CaptionSize.responsive_large,
+    ):
+        out = write_ass(
+            _sample_words(),
+            clip_start=10.0,
+            out=tmp_path / f"{profile.value}.ass",
+            size=profile,
+        )
+        style = next(l for l in out.read_text().splitlines() if l.startswith("Style: Clip"))
+        sizes.append(int(style.split(",")[2]))
+    assert sizes[0] < sizes[1] < sizes[2]
 
 
 def test_font_family_renders_correct_fontname(tmp_path: Path):

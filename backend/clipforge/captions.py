@@ -1,13 +1,17 @@
-"""ASS subtitle generator driven by user-configurable (mode, font, size).
+"""ASS subtitle generator driven by composable caption controls.
 
 Two user-visible axes combine into the final look:
 
     caption_mode   normal        → one Dialogue line per phrase
                    highlighted   → per-word overlay; active word is coloured
     font_family    montserrat (default) | inter | poppins | system
-    caption_size   responsive_medium — scales with output resolution so
-                   captions never overflow the safe area on 1080×1920 /
-                   1080×1080 / 1920×1080.
+    caption_size   responsive small / medium / large profiles
+    caption_case   uppercase | sentence
+    accent         gold | yellow | cyan | white
+    background     outline-only | translucent phrase backplate
+
+All size profiles scale with output resolution so captions stay inside the
+safe area on 1080×1920 / 1080×1080 / 1920×1080.
 
 Also emits a plain `.srt` file when the caller passes `srt_out=...`, so the
 render pipeline can ship captions alongside the video when the user opts out
@@ -19,10 +23,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from clipforge.models import (
+    CaptionAccent,
+    CaptionBackground,
+    CaptionCase,
     CaptionMode,
     CaptionPosition,
     CaptionSize,
     FontFamily,
+    VerticalTemplate,
     Word,
 )
 
@@ -79,12 +87,26 @@ class _SizeProfile:
 
 
 _SIZE_PROFILES: dict[CaptionSize, _SizeProfile] = {
+    CaptionSize.responsive_small: _SizeProfile(
+        font_ratio=0.046,
+        outline_ratio=0.05,
+        shadow_ratio=0.02,
+        horizontal_margin_ratio=0.09,
+        vertical_margin_ratio=0.12,
+    ),
     CaptionSize.responsive_medium: _SizeProfile(
         font_ratio=0.055,           # 1080 → 59px, safely within mobile safe area
         outline_ratio=0.05,         # ~3px stroke at 59px font
         shadow_ratio=0.02,
         horizontal_margin_ratio=0.08,  # 8% gutter each side → ~86px @ 1080
         vertical_margin_ratio=0.12,    # 12% from the bottom → ~230px @ 1920
+    ),
+    CaptionSize.responsive_large: _SizeProfile(
+        font_ratio=0.066,
+        outline_ratio=0.05,
+        shadow_ratio=0.02,
+        horizontal_margin_ratio=0.07,
+        vertical_margin_ratio=0.12,
     ),
 }
 
@@ -121,14 +143,43 @@ def _compute_metrics(
     )
 
 
+def _metrics_for_template(
+    metrics: _Metrics, vertical_template: VerticalTemplate
+) -> _Metrics:
+    """Apply template-owned vertical anchors without changing user sizing.
+
+    Teaching captions sit just below the landscape frame instead of at the
+    bottom of the 9:16 canvas. Social Focus captions sit inside the lower part
+    of its portrait picture, above the platform-account/control safe area.
+    """
+    margin_v = metrics.margin_v
+    if vertical_template == VerticalTemplate.teaching:
+        margin_v = 520
+    elif vertical_template == VerticalTemplate.social_focus:
+        margin_v = 430
+    return _Metrics(
+        fontsize=metrics.fontsize,
+        outline=metrics.outline,
+        shadow=metrics.shadow,
+        margin_lr=metrics.margin_lr,
+        margin_v=margin_v,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Colours (&HAABBGGRR)
 # ---------------------------------------------------------------------------
 
 _PRIMARY_COLOUR = "&H00FFFFFF"        # white body
-_HIGHLIGHT_COLOUR = "&H0000F0FF"      # saturated yellow (BGR = FF F0 00)
+_ACCENT_COLOURS: dict[CaptionAccent, str] = {
+    CaptionAccent.gold: "&H005DC9F4",   # warm JCF gold (RGB F4 C9 5D)
+    CaptionAccent.yellow: "&H0000F0FF", # saturated yellow
+    CaptionAccent.cyan: "&H00F0DC4D",   # cyan (RGB 4D DC F0)
+    CaptionAccent.white: _PRIMARY_COLOUR,
+}
 _OUTLINE_COLOUR = "&H00000000"        # black stroke
-_BACK_COLOUR = "&H00000000"           # shadow
+_SHADOW_COLOUR = "&H00000000"         # shadow
+_BOX_COLOUR = "&H78000000"            # translucent black caption plate
 
 
 # ---------------------------------------------------------------------------
@@ -157,9 +208,17 @@ def _script_info(width: int, height: int) -> str:
 
 
 def _style_section(
-    font: FontFamily, metrics: _Metrics, position: CaptionPosition
+    font: FontFamily,
+    metrics: _Metrics,
+    position: CaptionPosition,
+    background: CaptionBackground,
 ) -> str:
     alignment = _ALIGNMENT[position]
+    border_style = 3 if background == CaptionBackground.translucent else 1
+    outline = max(8.0, metrics.fontsize * 0.16) if border_style == 3 else metrics.outline
+    shadow = 0.0 if border_style == 3 else metrics.shadow
+    outline_colour = _BOX_COLOUR if border_style == 3 else _OUTLINE_COLOUR
+    back_colour = _BOX_COLOUR if border_style == 3 else _SHADOW_COLOUR
     return (
         "\n[V4+ Styles]\n"
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
@@ -167,10 +226,38 @@ def _style_section(
         "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: Clip,{font_name(font)},{metrics.fontsize},"
-        f"{_PRIMARY_COLOUR},{_PRIMARY_COLOUR},{_OUTLINE_COLOUR},{_BACK_COLOUR},"
-        f"1,0,0,0,100,100,0,0,1,"
-        f"{metrics.outline:.2f},{metrics.shadow:.2f},{alignment},"
+        f"{_PRIMARY_COLOUR},{_PRIMARY_COLOUR},{outline_colour},{back_colour},"
+        f"1,0,0,0,100,100,0,0,{border_style},"
+        f"{outline:.2f},{shadow:.2f},{alignment},"
         f"{metrics.margin_lr},{metrics.margin_lr},{metrics.margin_v},1\n"
+    )
+
+
+def _title_style_section(
+    font: FontFamily,
+    resolution: tuple[int, int],
+    vertical_template: VerticalTemplate,
+) -> str:
+    width, height = resolution
+    title_size = max(48, round(min(width, height) * 0.068))
+    margin_lr = max(72, round(width * 0.09))
+    if vertical_template == VerticalTemplate.social_focus:
+        # Black title on the white band, lowered below platform status chrome.
+        primary = "&H00000000"
+        outline = "&H00FFFFFF"
+        outline_width = 0.0
+        margin_v = 140
+    else:
+        # Teaching: bring the title down toward the landscape frame.
+        primary = "&H00D8EDF5"
+        outline = "&H00000000"
+        outline_width = 2.0
+        margin_v = 245
+    return (
+        f"Style: Hook,{font_name(font)},{title_size},"
+        f"{primary},{primary},{outline},&H00000000,"
+        f"1,0,0,0,100,100,0.5,0,1,{outline_width:.2f},0.00,8,"
+        f"{margin_lr},{margin_lr},{margin_v},1\n"
     )
 
 
@@ -206,8 +293,9 @@ def _fmt_srt_time(t: float) -> str:
     return f"{h:02d}:{m:02d}:{whole:02d},{ms:03d}"
 
 
-def _token(word: Word) -> str:
-    return word.text.strip().upper()
+def _token(word: Word, text_case: CaptionCase = CaptionCase.uppercase) -> str:
+    text = word.text.strip()
+    return text.upper() if text_case == CaptionCase.uppercase else text
 
 
 def _ends_phrase(text: str) -> bool:
@@ -230,7 +318,7 @@ def _chunk_words(words: list[Word]) -> list[list[Word]]:
             buf_chars = 0
         buf.append(w)
         running = w.end - buf_start
-        buf_chars += len(_token(w)) + 1  # +1 for space
+        buf_chars += len(w.text.strip()) + 1  # +1 for space
         hit_word_cap = len(buf) >= PHRASE_MAX_WORDS
         hit_time_cap = running >= PHRASE_MAX_SEC
         hit_punct = _ends_phrase(w.text) and len(buf) >= PHRASE_MIN_WORDS
@@ -249,16 +337,23 @@ def _chunk_words(words: list[Word]) -> list[list[Word]]:
 # Dialogue builders
 # ---------------------------------------------------------------------------
 
-def _build_normal(phrase: list[Word], clip_start: float) -> list[str]:
+def _build_normal(
+    phrase: list[Word], clip_start: float, text_case: CaptionCase
+) -> list[str]:
     first = phrase[0].start - clip_start
     last = phrase[-1].end - clip_start
-    text = " ".join(_token(w) for w in phrase)
+    text = " ".join(_token(w, text_case) for w in phrase)
     return [
         f"Dialogue: 0,{_fmt_ass_time(first)},{_fmt_ass_time(last)},Clip,,0,0,0,,{text}"
     ]
 
 
-def _build_highlighted(phrase: list[Word], clip_start: float) -> list[str]:
+def _build_highlighted(
+    phrase: list[Word],
+    clip_start: float,
+    text_case: CaptionCase,
+    accent: CaptionAccent,
+) -> list[str]:
     """Emit one Dialogue line per word; the active word uses highlight colour.
 
     Every line shows the full phrase text; the i-th line runs only while the
@@ -266,7 +361,8 @@ def _build_highlighted(phrase: list[Word], clip_start: float) -> list[str]:
     "only the current word is highlighted" effect without relying on libass
     karaoke timing quirks.
     """
-    tokens = [_token(w) for w in phrase]
+    tokens = [_token(w, text_case) for w in phrase]
+    highlight_colour = _ACCENT_COLOURS[accent]
     lines: list[str] = []
     for i, w in enumerate(phrase):
         # Guard against zero-duration words (faster-whisper occasionally
@@ -278,7 +374,7 @@ def _build_highlighted(phrase: list[Word], clip_start: float) -> list[str]:
         parts: list[str] = []
         for j, tok in enumerate(tokens):
             if j == i:
-                parts.append(f"{{\\c{_HIGHLIGHT_COLOUR}}}{tok}{{\\c{_PRIMARY_COLOUR}}}")
+                parts.append(f"{{\\c{highlight_colour}}}{tok}{{\\c{_PRIMARY_COLOUR}}}")
             else:
                 parts.append(tok)
             if j != len(tokens) - 1:
@@ -290,10 +386,9 @@ def _build_highlighted(phrase: list[Word], clip_start: float) -> list[str]:
     return lines
 
 
-_BUILDERS = {
-    CaptionMode.normal: _build_normal,
-    CaptionMode.highlighted: _build_highlighted,
-}
+def _escape_ass_text(text: str) -> str:
+    """Escape generated title text before placing it in an ASS event."""
+    return " ".join(text.replace("\\", "").replace("{", "").replace("}", "").split())
 
 
 # ---------------------------------------------------------------------------
@@ -309,6 +404,12 @@ def write_ass(
     font: FontFamily = FontFamily.montserrat,
     size: CaptionSize = CaptionSize.responsive_medium,
     position: CaptionPosition = CaptionPosition.bottom,
+    text_case: CaptionCase = CaptionCase.uppercase,
+    accent: CaptionAccent = CaptionAccent.gold,
+    background: CaptionBackground = CaptionBackground.none,
+    vertical_template: VerticalTemplate = VerticalTemplate.full_frame,
+    hook_title: str = "",
+    clip_duration: float = 0.0,
     resolution: tuple[int, int] = (1080, 1920),
 ) -> Path:
     """Write an ASS file whose timeline is relative to `clip_start`.
@@ -319,17 +420,38 @@ def write_ass(
     """
     width, height = resolution
     metrics = _compute_metrics(size, resolution, position)
-    build = _BUILDERS[mode]
+    metrics = _metrics_for_template(metrics, vertical_template)
 
     out.parent.mkdir(parents=True, exist_ok=True)
 
+    styles = _style_section(font, metrics, position, background)
+    title_templates = (VerticalTemplate.teaching, VerticalTemplate.social_focus)
+    if vertical_template in title_templates and hook_title:
+        styles += _title_style_section(font, resolution, vertical_template)
+
     lines: list[str] = [
         _script_info(width, height),
-        _style_section(font, metrics, position),
+        styles,
         _events_header(),
     ]
+    if (
+        vertical_template in title_templates
+        and hook_title
+        and clip_duration > 0
+    ):
+        title = _escape_ass_text(hook_title)
+        if vertical_template == VerticalTemplate.teaching:
+            title = title.upper()
+        lines.append(
+            "Dialogue: 0,0:00:00.00,"
+            f"{_fmt_ass_time(clip_duration)},Hook,,0,0,0,,{title}\n"
+        )
     for phrase in _chunk_words(words):
-        for dialogue in build(phrase, clip_start):
+        if mode == CaptionMode.highlighted:
+            dialogues = _build_highlighted(phrase, clip_start, text_case, accent)
+        else:
+            dialogues = _build_normal(phrase, clip_start, text_case)
+        for dialogue in dialogues:
             lines.append(dialogue + "\n")
 
     out.write_text("".join(lines), encoding="utf-8")

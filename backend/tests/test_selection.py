@@ -102,6 +102,10 @@ def test_system_prompt_favors_spiritual_themes():
     assert "self-realization" in prompt
     assert "ego" in prompt
     assert "suffering" in prompt
+    assert "Jan Cosmic Foundation" in prompt
+    assert "direct experience" in prompt
+    assert "Cold-viewer test" in prompt
+    assert "hook_title" in prompt
     # No leftover TikTok/viral framing from the generic prompt.
     assert "viral" not in prompt
     assert "TikTok" not in prompt
@@ -125,6 +129,8 @@ def test_pick_to_pair_rehydrates_range():
             "standalone": True,
             "completeness": 75,
             "reasons": ["r1", "r2"],
+            "hook_title": "Return to the True Self",
+            "core_point": "Freedom begins when identity is seen clearly.",
         },
         sentences,
         all_words,
@@ -138,6 +144,8 @@ def test_pick_to_pair_rehydrates_range():
     assert sc.standalone is True
     assert sc.completeness == 75
     assert sc.reasons == ["r1", "r2"]
+    assert sc.hook_title == "Return to the True Self"
+    assert sc.core_point == "Freedom begins when identity is seen clearly."
 
 
 def test_pick_to_pair_clamps_out_of_range_indices():

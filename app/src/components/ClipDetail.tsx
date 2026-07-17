@@ -19,10 +19,16 @@ import {
   clipSubtitlesUrl,
   regenerateClip,
   type AspectRatio,
+  type CaptionAccent,
+  type CaptionBackground,
+  type CaptionCase,
   type CaptionMode,
+  type CaptionPosition,
+  type CaptionSize,
   type Clip,
   type FontFamily,
   type OutputConfig,
+  type VerticalTemplate,
 } from "@/lib/api";
 import { cn, fmtTime } from "@/lib/utils";
 
@@ -42,6 +48,12 @@ const CAPTION_MODE: readonly SegmentedOption<CaptionMode>[] = [
   { value: "highlighted", label: "Highlighted" },
 ];
 
+const ASPECT: readonly SegmentedOption<AspectRatio>[] = [
+  { value: "9:16", label: "9:16" },
+  { value: "1:1", label: "1:1" },
+  { value: "16:9", label: "16:9" },
+];
+
 const FONT: readonly SegmentedOption<FontFamily>[] = [
   { value: "montserrat", label: "Montserrat" },
   { value: "inter", label: "Inter" },
@@ -52,6 +64,43 @@ const FONT: readonly SegmentedOption<FontFamily>[] = [
 const BURN: readonly SegmentedOption<"burn" | "sidecar">[] = [
   { value: "burn", label: "Burn in" },
   { value: "sidecar", label: ".srt only" },
+];
+
+const TEMPLATE: readonly SegmentedOption<VerticalTemplate>[] = [
+  { value: "full_frame", label: "Full" },
+  { value: "teaching", label: "Teach" },
+  { value: "focus", label: "Focus" },
+  { value: "editorial", label: "Edit" },
+  { value: "social_focus", label: "Social" },
+];
+
+const SIZE: readonly SegmentedOption<CaptionSize>[] = [
+  { value: "responsive_small", label: "S" },
+  { value: "responsive_medium", label: "M" },
+  { value: "responsive_large", label: "L" },
+];
+
+const CASE: readonly SegmentedOption<CaptionCase>[] = [
+  { value: "uppercase", label: "Upper" },
+  { value: "sentence", label: "Sentence" },
+];
+
+const ACCENT: readonly SegmentedOption<CaptionAccent>[] = [
+  { value: "gold", label: "Gold" },
+  { value: "yellow", label: "Yellow" },
+  { value: "cyan", label: "Cyan" },
+  { value: "white", label: "White" },
+];
+
+const BACKGROUND: readonly SegmentedOption<CaptionBackground>[] = [
+  { value: "none", label: "Outline" },
+  { value: "translucent", label: "Plate" },
+];
+
+const POSITION: readonly SegmentedOption<CaptionPosition>[] = [
+  { value: "bottom", label: "Bottom" },
+  { value: "center", label: "Center" },
+  { value: "top", label: "Top" },
 ];
 
 const MODE_LABEL: Record<CaptionMode, string> = {
@@ -80,35 +129,73 @@ export function ClipDetail({
 
   // Local form state for "quick restyle" — starts from the effective config
   // and diverges once the user flips a control. Committing calls regenerate.
+  const [outputAspect, setOutputAspect] = useState<AspectRatio>(
+    effective.aspect_ratio,
+  );
   const [mode, setMode] = useState<CaptionMode>(effective.caption_mode);
   const [font, setFont] = useState<FontFamily>(effective.font_family);
+  const [template, setTemplate] = useState<VerticalTemplate>(
+    effective.vertical_template,
+  );
+  const [size, setSize] = useState<CaptionSize>(effective.caption_size);
+  const [casing, setCasing] = useState<CaptionCase>(effective.caption_case);
+  const [accent, setAccent] = useState<CaptionAccent>(effective.caption_accent);
+  const [background, setBackground] = useState<CaptionBackground>(
+    effective.caption_background,
+  );
+  const [position, setPosition] = useState<CaptionPosition>(
+    effective.caption_position,
+  );
   const [burn, setBurn] = useState<boolean>(effective.burn_captions);
 
   useEffect(() => {
+    setOutputAspect(effective.aspect_ratio);
     setMode(effective.caption_mode);
     setFont(effective.font_family);
+    setTemplate(effective.vertical_template);
+    setSize(effective.caption_size);
+    setCasing(effective.caption_case);
+    setAccent(effective.caption_accent);
+    setBackground(effective.caption_background);
+    setPosition(effective.caption_position);
     setBurn(effective.burn_captions);
   }, [
+    effective.aspect_ratio,
     effective.caption_mode,
     effective.font_family,
+    effective.vertical_template,
+    effective.caption_size,
+    effective.caption_case,
+    effective.caption_accent,
+    effective.caption_background,
+    effective.caption_position,
     effective.burn_captions,
   ]);
+
+  const renderSignature = JSON.stringify(clip.config ?? fallbackConfig);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     clipFileUrl(jobId, idx).then((u) => {
       if (!cancelled)
-        setVideoUrl(`${u}?r=${clip.id}-${clip.subtitle_path ?? ""}`);
+        setVideoUrl(`${u}?r=${encodeURIComponent(renderSignature)}`);
     });
     return () => {
       cancelled = true;
     };
-  }, [open, jobId, idx, clip.id, clip.subtitle_path]);
+  }, [open, jobId, idx, renderSignature]);
 
   const dirty =
+    outputAspect !== effective.aspect_ratio ||
     mode !== effective.caption_mode ||
     font !== effective.font_family ||
+    template !== effective.vertical_template ||
+    size !== effective.caption_size ||
+    casing !== effective.caption_case ||
+    accent !== effective.caption_accent ||
+    background !== effective.caption_background ||
+    position !== effective.caption_position ||
     burn !== effective.burn_captions;
 
   async function handleDownloadVideo() {
@@ -145,8 +232,15 @@ export function ClipDetail({
     try {
       const next: OutputConfig = {
         ...effective,
+        aspect_ratio: outputAspect,
         caption_mode: mode,
         font_family: font,
+        vertical_template: template,
+        caption_size: size,
+        caption_case: casing,
+        caption_accent: accent,
+        caption_background: background,
+        caption_position: position,
         burn_captions: burn,
       };
       const updated = await regenerateClip(jobId, idx, next);
@@ -158,8 +252,13 @@ export function ClipDetail({
     }
   }
 
+  const renderedAspect = clip.config?.aspect_ratio ?? aspect;
   const previewAspectClass =
-    aspect === "9:16" ? "aspect-[9/16]" : aspect === "1:1" ? "aspect-square" : "aspect-video";
+    renderedAspect === "9:16"
+      ? "aspect-[9/16]"
+      : renderedAspect === "1:1"
+        ? "aspect-square"
+        : "aspect-video";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -210,10 +309,10 @@ export function ClipDetail({
           </div>
 
           {/* --- Meta + restyle column -------------------------------- */}
-          <div className="flex flex-col gap-5 p-6">
+          <div className="flex max-h-[90vh] flex-col gap-5 overflow-y-auto p-6">
             <div>
               <DialogTitle className="text-lg font-semibold tracking-tight text-text">
-                Clip {idx + 1}
+                {clip.hook_title || `Clip ${idx + 1}`}
               </DialogTitle>
               <DialogDescription className="mt-1 text-[13px] text-text-muted">
                 {fmtTime(clip.start)} – {fmtTime(clip.end)} ·{" "}
@@ -263,6 +362,24 @@ export function ClipDetail({
               </div>
 
               <div className="space-y-3.5">
+                <FieldRow label="Aspect">
+                  <Segmented
+                    value={outputAspect}
+                    options={ASPECT}
+                    onChange={setOutputAspect}
+                    size="sm"
+                  />
+                </FieldRow>
+                {outputAspect === "9:16" && (
+                  <FieldRow label="Template">
+                    <Segmented
+                      value={template}
+                      options={TEMPLATE}
+                      onChange={setTemplate}
+                      size="sm"
+                    />
+                  </FieldRow>
+                )}
                 <FieldRow label="Mode">
                   <Segmented
                     value={mode}
@@ -279,6 +396,48 @@ export function ClipDetail({
                     size="sm"
                   />
                 </FieldRow>
+                <div className="grid grid-cols-2 gap-3">
+                  <FieldRow label="Size">
+                    <Segmented
+                      value={size}
+                      options={SIZE}
+                      onChange={setSize}
+                      size="sm"
+                    />
+                  </FieldRow>
+                  <FieldRow label="Case">
+                    <Segmented
+                      value={casing}
+                      options={CASE}
+                      onChange={setCasing}
+                      size="sm"
+                    />
+                  </FieldRow>
+                </div>
+                <FieldRow label="Position">
+                  <Segmented
+                    value={position}
+                    options={POSITION}
+                    onChange={setPosition}
+                    size="sm"
+                  />
+                </FieldRow>
+                <FieldRow label="Accent">
+                  <Segmented
+                    value={accent}
+                    options={ACCENT}
+                    onChange={setAccent}
+                    size="sm"
+                  />
+                </FieldRow>
+                <FieldRow label="Background">
+                  <Segmented
+                    value={background}
+                    options={BACKGROUND}
+                    onChange={setBackground}
+                    size="sm"
+                  />
+                </FieldRow>
                 <FieldRow label="Output">
                   <Segmented
                     value={burn ? "burn" : "sidecar"}
@@ -287,6 +446,9 @@ export function ClipDetail({
                     size="sm"
                   />
                 </FieldRow>
+                <p className="text-[10px] leading-4 text-text-subtle">
+                  Regeneration keeps this clip's start and end times.
+                </p>
               </div>
 
               <Button

@@ -19,17 +19,19 @@ const ASPECT_CLASS: Record<AspectRatio, string> = {
 
 export function ClipCard({ jobId, idx, clip, aspect = "9:16", onOpen }: Props) {
   const [url, setUrl] = useState<string | null>(null);
+  const renderSignature = JSON.stringify(clip.config);
+  const renderedAspect = clip.config?.aspect_ratio ?? aspect;
 
   useEffect(() => {
     let cancelled = false;
     clipFileUrl(jobId, idx).then((u) => {
-      if (!cancelled) setUrl(`${u}?r=${clip.id}`);
+      if (!cancelled) setUrl(`${u}?r=${encodeURIComponent(renderSignature)}`);
     });
     return () => {
       cancelled = true;
     };
     // re-fetch preview URL whenever the clip record is replaced by regenerate
-  }, [jobId, idx, clip.subtitle_path, clip.config?.caption_mode]);
+  }, [jobId, idx, renderSignature]);
 
   return (
     <div
@@ -48,7 +50,7 @@ export function ClipCard({ jobId, idx, clip, aspect = "9:16", onOpen }: Props) {
         "focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
       )}
     >
-      <div className={cn("relative bg-black", ASPECT_CLASS[aspect])}>
+      <div className={cn("relative bg-black", ASPECT_CLASS[renderedAspect])}>
         {url && (
           <video
             src={url}
@@ -76,7 +78,12 @@ export function ClipCard({ jobId, idx, clip, aspect = "9:16", onOpen }: Props) {
             {Math.round(clip.score)}
           </span>
         </div>
-        <p className="line-clamp-2 text-sm text-text">{clip.text}</p>
+        <p className="line-clamp-1 text-sm font-medium text-text">
+          {clip.hook_title || `Clip ${idx + 1}`}
+        </p>
+        <p className="line-clamp-2 text-xs leading-relaxed text-text-muted">
+          {clip.text}
+        </p>
       </div>
     </div>
   );

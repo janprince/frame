@@ -17,7 +17,7 @@ def _settings(**overrides) -> Settings:
 
 
 async def test_explicit_heuristic_provider_skips_llm():
-    segs = [_mk("a", "I lost all my money and it was shocking!")]
+    segs = [_mk("a", "Awareness of the true Self brings freedom from fear.")]
     scores = await score_segments(segs, _settings(llm_provider=LLMProvider.heuristic))
     assert len(scores) == 1
     assert "heuristic" in " ".join(scores[0].reasons).lower() or scores[0].score > 0
@@ -25,7 +25,7 @@ async def test_explicit_heuristic_provider_skips_llm():
 
 async def test_missing_openai_key_falls_back_to_heuristic():
     segs = [
-        _mk("a", "I lost all my money and it was shocking!"),
+        _mk("a", "Awareness of the true Self brings freedom from fear."),
         _mk("b", "just a boring sentence about weather"),
     ]
     scores = await score_segments(
@@ -37,7 +37,7 @@ async def test_missing_openai_key_falls_back_to_heuristic():
 
 
 async def test_missing_anthropic_key_falls_back_to_heuristic():
-    segs = [_mk("a", "surprise twist: I won millions!")]
+    segs = [_mk("a", "Consciousness, presence, and love reveal inner freedom.")]
     scores = await score_segments(
         segs,
         _settings(llm_provider=LLMProvider.anthropic, anthropic_api_key=None),

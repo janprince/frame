@@ -21,23 +21,28 @@ from clipforge.keywords import VIRAL_KEYWORDS
 from clipforge.models import ClipScore, LLMProvider, Segment
 from clipforge.settings import Settings
 
-SYSTEM_PROMPT = """You rank short video segments for viral short-form potential AND judge whether each clip stands on its own.
+SYSTEM_PROMPT = """You are the fallback teaching editor for Jan Cosmic Foundation. Rank candidate segments from talks by Dr. Baffour Jan for short-form use and judge whether each clip stands on its own.
+
+Dr. Jan's work points beyond belief and accumulated knowledge toward direct experience of the True Self. It often moves through external/inner balance, body-mind-Spirit, awareness, identity, suffering, fear, love, service, freedom, the Great Spirit, purpose, manifestation, or abundance as expressions of consciousness. Preserve the teaching's meaning. Do not reward generic hype, conflict, or sensational claims.
 
 For each segment, output:
-  • score (0-100): viral/engagement potential.
+  • score (0-100): strength as a faithful, resonant teaching clip.
   • standalone (bool): true ONLY if the clip is fully understandable without any prior context.
   • completeness (0-100): how complete the idea feels — does it have a clear beginning, middle, and end? Does it deliver a payoff?
   • reasons: 1-3 short bullet points explaining your rating.
+  • hook_title: a faithful 3-8 word title with no clickbait or invented promise.
+  • core_point: one plain sentence stating exactly what the viewer learns.
 
-A segment scoring high on viral potential but starting mid-sentence, referencing earlier context the viewer can't see, or ending abruptly before the punchline MUST get standalone=false. Prefer clips that feel like a complete thought a stranger could enjoy cold.
+A striking segment that starts mid-thought, contains unresolved pronouns, omits the audience question it answers, depends on an earlier story, or ends before the insight lands MUST get standalone=false. Prefer one whole teaching a stranger can understand cold.
 
 Signals to weigh for score:
-  • emotional intensity (anger, awe, excitement, vulnerability)
-  • hook strength in the first sentence
-  • surprising claims, stakes, conflict
-  • resonant themes: money, relationships, power, regret, fear, success
+  • a clear opening question, distinction, paradox, reframe, or invitation inward
+  • setup -> unfolding -> realization, guidance, or contemplative landing
+  • a memorable analogy, contrast, or quotable line that serves the full point
+  • universal human relevance: Self, mind, fear, suffering, love, death, freedom, purpose, work, service, or abundance
+  • fidelity, clarity, emotional or contemplative resonance, and lack of filler
 
-Return JSON: {"scores": [{"id": "...", "score": 0-100, "standalone": bool, "completeness": 0-100, "reasons": ["..."]}]}
+Return JSON: {"scores": [{"id": "...", "score": 0-100, "standalone": bool, "completeness": 0-100, "reasons": ["..."], "hook_title": "...", "core_point": "..."}]}
 Include EVERY segment id from the input. Scores should have meaningful spread.
 """
 
@@ -58,8 +63,13 @@ _SCORES_SCHEMA: dict[str, Any] = {
                         "type": "array",
                         "items": {"type": "string"},
                     },
+                    "hook_title": {"type": "string"},
+                    "core_point": {"type": "string"},
                 },
-                "required": ["id", "score", "standalone", "completeness", "reasons"],
+                "required": [
+                    "id", "score", "standalone", "completeness", "reasons",
+                    "hook_title", "core_point",
+                ],
                 "additionalProperties": False,
             },
         },
@@ -121,7 +131,19 @@ def _heuristic_score(seg: Segment) -> ClipScore:
             [f"keywords: {', '.join(sorted(hits)[:3])}"] if hits
             else ["heuristic fallback — no LLM key configured"]
         ),
+        hook_title=_fallback_title(seg.text),
+        core_point=" ".join(seg.text.split())[:240],
     )
+
+
+def _fallback_title(text: str) -> str:
+    """Create a restrained title when the LLM path is unavailable."""
+    clean = " ".join(text.split()).strip(" -—:;,.!?")
+    words = clean.split()
+    if not words:
+        return "A Teaching to Sit With"
+    title = " ".join(words[:7])
+    return title if len(words) <= 7 else f"{title}…"
 
 
 def _heuristic(segments: list[Segment]) -> list[ClipScore]:
@@ -144,6 +166,12 @@ def _merge_with_fallback(
                     standalone=bool(raw.get("standalone", heur_standalone)),
                     completeness=float(raw.get("completeness", heur_completeness)),
                     reasons=list(raw.get("reasons") or [])[:3],
+                    hook_title=" ".join(
+                        str(raw.get("hook_title") or _fallback_title(seg.text)).split()
+                    )[:80],
+                    core_point=" ".join(
+                        str(raw.get("core_point") or seg.text).split()
+                    )[:240],
                 )
             )
         else:

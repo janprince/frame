@@ -207,6 +207,7 @@ class JobStore:
                     segment=seg,
                     out_path=clip_path,
                     config=job.config,
+                    hook_title=sc.hook_title,
                 )
                 srt_path = clip_path.with_suffix(".srt")
                 clips.append(
@@ -217,6 +218,7 @@ class JobStore:
                         text=seg.text,
                         score=sc.score,
                         reasons=sc.reasons,
+                        hook_title=sc.hook_title,
                         preview_path=str(clip_path),
                         download_path=str(clip_path),
                         subtitle_path=str(srt_path) if srt_path.exists() else None,
@@ -262,6 +264,7 @@ class JobStore:
             segment=segment,
             out_path=clip_path,
             config=new_config,
+            hook_title=target_clip.hook_title,
         )
 
         srt_path = clip_path.with_suffix(".srt")
@@ -272,6 +275,7 @@ class JobStore:
             text=target_clip.text,
             score=target_clip.score,
             reasons=target_clip.reasons,
+            hook_title=target_clip.hook_title,
             preview_path=str(clip_path),
             download_path=str(clip_path),
             subtitle_path=str(srt_path) if srt_path.exists() else None,

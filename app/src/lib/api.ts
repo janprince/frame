@@ -19,9 +19,21 @@ export type ClipLength = "auto" | "15-30" | "30-60" | "60-90";
 // a number requests exactly that many of the best.
 export type ClipCount = "auto" | "3" | "5" | "8" | "10";
 export type CaptionMode = "normal" | "highlighted";
+export type VerticalTemplate =
+  | "full_frame"
+  | "teaching"
+  | "focus"
+  | "editorial"
+  | "social_focus";
 export type FontFamily = "montserrat" | "inter" | "poppins" | "system";
-export type CaptionSize = "responsive_medium";
+export type CaptionSize =
+  | "responsive_small"
+  | "responsive_medium"
+  | "responsive_large";
 export type CaptionPosition = "bottom" | "center" | "top";
+export type CaptionCase = "uppercase" | "sentence";
+export type CaptionAccent = "gold" | "yellow" | "cyan" | "white";
+export type CaptionBackground = "none" | "translucent";
 export type CropMode = "center" | "face" | "smart";
 
 export interface OutputConfig {
@@ -29,9 +41,13 @@ export interface OutputConfig {
   clip_length: ClipLength;
   clip_count: ClipCount;
   caption_mode: CaptionMode;
+  vertical_template: VerticalTemplate;
   font_family: FontFamily;
   caption_size: CaptionSize;
   caption_position: CaptionPosition;
+  caption_case: CaptionCase;
+  caption_accent: CaptionAccent;
+  caption_background: CaptionBackground;
   burn_captions: boolean;
   crop_mode: CropMode;
 }
@@ -41,9 +57,13 @@ export const DEFAULT_CONFIG: OutputConfig = {
   clip_length: "auto",
   clip_count: "auto",
   caption_mode: "normal",
+  vertical_template: "full_frame",
   font_family: "montserrat",
   caption_size: "responsive_medium",
   caption_position: "bottom",
+  caption_case: "uppercase",
+  caption_accent: "gold",
+  caption_background: "none",
   burn_captions: true,
   crop_mode: "center",
 };
@@ -55,6 +75,7 @@ export interface Clip {
   text: string;
   score: number;
   reasons: string[];
+  hook_title: string;
   preview_path: string | null;
   download_path: string | null;
   subtitle_path: string | null;

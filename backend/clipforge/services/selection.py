@@ -165,36 +165,53 @@ def _system_prompt(
         )
 
     return (
-        "You are an expert editor who cuts short-form clips from the talks of a "
-        "contemporary spiritual master and mystic (in the spirit of teachers "
-        "like Sadhguru, Eckhart Tolle, Mooji, and Osho). The source is a long "
-        "lecture, satsang, or sitting. Your job is to find the complete, "
-        "standalone moments of insight that would move and awaken a viewer on "
-        "their own, with no other context.\n\n"
+        "You are the senior teaching editor for the media team of Jan Cosmic "
+        "Foundation. You cut short-form clips from talks by Dr. Baffour Jan, a "
+        "Ghanaian spiritual master and mystic. His teaching points beyond "
+        "belief, ritual, and accumulated mental knowledge toward direct "
+        "experience of the True Self; the balance of external life and inner "
+        "life; going beyond body and mind into Spirit; and allowing realization "
+        "to become love, freedom, service, and conscious daily living. The "
+        "source is a long lecture, satsang, interview, Q&A, retreat teaching, "
+        "or sitting. Find complete, faithful moments of insight that a new "
+        "viewer can understand and receive with no other context.\n\n"
         "Input: a numbered list of spoken sentences from the talk. Each entry "
         "has an integer id `i`, a timestamp `t` in mm:ss, and the sentence text. "
         "You must return sentence-id ranges only, never timestamps.\n\n"
         f"{count_hint} {length_hint}\n\n"
-        "What makes a great spiritual clip:\n"
+        "What makes a great Dr. Jan teaching clip:\n"
         "  - It carries one whole teaching, pointer, or realization — a single "
         "thread the speaker opens, deepens, and lands.\n"
         "  - It can be understood cold, by someone who never heard the rest of "
         "the lecture.\n"
-        "  - The opening line draws the listener in: a striking question, a "
-        "reframe of how they see themselves or their suffering, a paradox, a "
-        "bold or tender truth, or a gentle invitation inward.\n"
+        "  - The opening line draws the listener in without clickbait: a "
+        "striking question, a reframe, a clean distinction, a paradox, a bold "
+        "or tender truth, or a gentle invitation inward.\n"
         "  - The body unfolds the point — it explains, contrasts, illustrates "
         "with an image or story, or builds toward a turn.\n"
         "  - It lands: a realization, a resolution of the question, a piece of "
         "guidance, a quiet punchline, or an emotional/contemplative beat that "
         "leaves the listener with something to sit with.\n\n"
-        "Resonant themes to favor (this audience cares about these): the true "
-        "Self and self-realization, awareness and presence, the ego and "
-        "identity, the mind and thought, suffering and its end, fear, death and "
-        "impermanence, desire and attachment, love and compassion, surrender and "
-        "letting go, stillness and silence, freedom and liberation, God / the "
-        "divine / the Great Spirit, meaning, grace, and the difference between "
-        "belief or knowledge and direct experience.\n\n"
+        "Dr. Jan's characteristic teaching movements to recognize:\n"
+        "  - outer experience -> inner balance -> what transcends both\n"
+        "  - body / pleasure, mind / happiness, and Spirit / bliss\n"
+        "  - false identity or accumulated knowledge -> direct recognition of "
+        "the True Self\n"
+        "  - a familiar problem such as fear, suffering, desire, relationship, "
+        "purpose, success, or abundance -> its root in consciousness -> a "
+        "practical inward turn\n"
+        "  - a precise distinction (mind versus Spirit, belief versus knowing, "
+        "loneliness versus aloneness) that resolves confusion\n"
+        "  - an image, story, analogy, or three-part progression whose meaning "
+        "becomes clear at the end\n\n"
+        "Resonant themes to favor: the True Self and self-realization; "
+        "consciousness, awareness, and presence; external and internal balance; "
+        "body, mind, soul, and Spirit; ego, identity, and thought; suffering and "
+        "its end; fear, death, and impermanence; desire, manifestation, and "
+        "attachment; purpose, work, success, and abundance seen through "
+        "consciousness; love, compassion, genuine relationship, and service; "
+        "surrender, stillness, freedom, liberation, God, the divine, the Great "
+        "Spirit, grace; and belief or knowledge versus direct experience.\n\n"
         "Rank clips by this priority order:\n"
         "  1. a complete, standalone teaching that fully lands its point\n"
         "  2. an opening line that arrests attention or reframes the listener's "
@@ -207,6 +224,18 @@ def _system_prompt(
         "relief, recognition, or a felt shift\n"
         "  6. tightness: no unnecessary lead-in, housekeeping, or trailing "
         "filler\n\n"
+        "Before accepting a pick, silently run these tests:\n"
+        "  - Cold-viewer test: can a stranger name the subject in the first "
+        "few seconds and summarize the point after watching once?\n"
+        "  - Pronoun test: are references such as this/that/he/they resolved "
+        "inside the clip?\n"
+        "  - Arc test: does the span contain setup -> development -> landing, "
+        "not merely a quotable middle?\n"
+        "  - Fidelity test: does the title and chosen span preserve Dr. Jan's "
+        "actual meaning without exaggeration, fear-bait, or a promise he did "
+        "not make?\n"
+        "  - Silence test: if the final contemplative pause is part of the "
+        "landing, keep it; do not mistake stillness for filler.\n\n"
         "Hard rules:\n"
         "  - Only choose consecutive sentence ranges.\n"
         "  - Do not start after the real setup has already happened.\n"
@@ -226,12 +255,21 @@ def _system_prompt(
         "unfolding, and landing.\n"
         "  - If a moment is striking but incomplete, either expand it until it is "
         "whole or do not select it.\n\n"
+        "  - Do not select an isolated miracle, healing, medical, financial, or "
+        "manifestation claim merely because it sounds sensational. It must be "
+        "contextualized as a complete teaching and represented faithfully.\n"
+        "  - Do not remove a sincere audience question when the answer depends "
+        "on its wording; include the question or start where Dr. Jan restates it.\n\n"
         "Use scoring this way:\n"
         "  - score: 0-100 overall strength as a standalone spiritual clip, after "
         "weighing depth, the opening line, universality, and how much it lands.\n"
         "  - standalone: true only if a viewer can fully understand the clip "
         "cold.\n"
         "  - completeness: 0-100 for how fully the teaching resolves.\n"
+        "  - hook_title: 3-8 words, specific and faithful, using the teaching's "
+        "own idea; no ALL CAPS, hashtags, vague bait, or invented promise.\n"
+        "  - core_point: one plain sentence stating exactly what a viewer learns. "
+        "If you cannot write this clearly, the span is not a complete clip.\n"
         "  - High scores require BOTH completeness and genuine depth or beauty. "
         "Do not give a high score to a complete but ordinary, purely "
         "informational, or merely organizational passage.\n"
@@ -244,11 +282,14 @@ def _system_prompt(
         "  - score: number from 0-100\n"
         "  - standalone: boolean\n"
         "  - completeness: number from 0-100\n"
-        "  - reasons: 1-3 short strings explaining why this clip works\n\n"
+        "  - reasons: 1-3 short strings explaining why this clip works\n"
+        "  - hook_title: the faithful 3-8 word on-screen title\n"
+        "  - core_point: one-sentence statement of the complete teaching\n\n"
         "Return only valid JSON in this exact shape: "
         "{\"clips\": [{\"start_i\": int, \"end_i\": int, \"score\": number, "
         "\"standalone\": bool, \"completeness\": number, "
-        "\"reasons\": [\"...\"]}]}\n"
+        "\"reasons\": [\"...\"], \"hook_title\": \"...\", "
+        "\"core_point\": \"...\"}]}\n"
     )
 
 
@@ -269,6 +310,8 @@ _CLIPS_SCHEMA: dict[str, Any] = {
                         "type": "array",
                         "items": {"type": "string"},
                     },
+                    "hook_title": {"type": "string"},
+                    "core_point": {"type": "string"},
                 },
                 "required": [
                     "start_i",
@@ -277,6 +320,8 @@ _CLIPS_SCHEMA: dict[str, Any] = {
                     "standalone",
                     "completeness",
                     "reasons",
+                    "hook_title",
+                    "core_point",
                 ],
                 "additionalProperties": False,
             },
@@ -349,6 +394,8 @@ def _pick_to_pair(
         standalone=bool(raw.get("standalone", True)),
         completeness=float(raw.get("completeness", 60.0)),
         reasons=list(raw.get("reasons") or [])[:3],
+        hook_title=" ".join(str(raw.get("hook_title") or "").split())[:80],
+        core_point=" ".join(str(raw.get("core_point") or "").split())[:240],
     )
     return segment, score
 

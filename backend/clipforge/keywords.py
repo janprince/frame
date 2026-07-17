@@ -1,29 +1,19 @@
-"""Shared list of high-signal keywords.
-
-Used by the scoring heuristic fallback AND the `highlight_keywords` caption
-preset, so the same terms the LLM considers viral also get visual emphasis
-on screen.
-"""
+"""High-signal vocabulary for the offline spiritual-teaching fallback."""
 
 VIRAL_KEYWORDS: frozenset[str] = frozenset(
     {
-        # money / stakes
-        "money", "dollars", "million", "millions", "billion", "rich", "broke",
-        "debt", "paid", "paying", "cost", "free", "investment",
-        # relationships
-        "relationship", "love", "hate", "married", "divorce", "cheated",
-        "ex", "friend", "family", "mom", "dad",
-        # conflict / drama
-        "fight", "argue", "shouted", "screamed", "angry", "furious",
-        "betrayed", "lied", "liar",
-        # surprise / emotion
-        "shocked", "surprised", "amazing", "insane", "crazy", "unbelievable",
-        "wild", "weird", "terrifying", "terrified",
-        # stakes / regret
-        "regret", "mistake", "failed", "lost", "died", "death", "afraid",
-        "scared", "secret",
-        # success
-        "won", "winning", "success", "huge", "massive", "first",
+        # Core Jan Cosmic teaching language
+        "self", "realization", "self-realization", "consciousness", "awareness",
+        "awake", "presence", "spirit", "soul", "divine", "god", "grace",
+        "freedom", "liberation", "truth", "bliss", "stillness", "silence",
+        "balance", "experience", "identity", "ego", "mind", "thought",
+        # Universal human questions
+        "suffering", "fear", "death", "desire", "attachment", "purpose",
+        "meaning", "love", "compassion", "relationship", "loneliness",
+        "surrender", "healing", "peace", "joy", "happiness",
+        # Conscious living and service
+        "service", "serve", "practice", "meditation", "breath", "inner",
+        "outer", "manifest", "manifestation", "abundance", "success", "work",
     }
 )
 

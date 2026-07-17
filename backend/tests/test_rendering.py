@@ -1,4 +1,11 @@
-from clipforge.models import AspectRatio, ClipConfig, ClipLength, CropMode, Segment
+from clipforge.models import (
+    AspectRatio,
+    ClipConfig,
+    ClipLength,
+    CropMode,
+    Segment,
+    VerticalTemplate,
+)
 from clipforge.services.rendering import _clip_end, build_aspect_filter
 
 
@@ -19,6 +26,39 @@ def test_aspect_filter_landscape():
     f = build_aspect_filter(AspectRatio.landscape, CropMode.center)
     assert "1920:1080" in f
     assert "crop=1920:1080" in f
+
+
+def test_vertical_teaching_template_builds_three_band_canvas():
+    f = build_aspect_filter(
+        AspectRatio.vertical, CropMode.center, VerticalTemplate.teaching
+    )
+    assert "scale=1080:720" in f
+    assert "pad=1080:1920:0:420" in f
+
+
+def test_vertical_focus_template_uses_inset_portrait():
+    f = build_aspect_filter(
+        AspectRatio.vertical, CropMode.center, VerticalTemplate.focus
+    )
+    assert "crop=940:1540" in f
+    assert "pad=1080:1920:70:190" in f
+
+
+def test_vertical_editorial_template_reserves_lower_panel():
+    f = build_aspect_filter(
+        AspectRatio.vertical, CropMode.center, VerticalTemplate.editorial
+    )
+    assert "crop=1080:1280" in f
+    assert "pad=1080:1920:0:0" in f
+
+
+def test_vertical_social_focus_uses_white_hook_and_tall_center_crop():
+    f = build_aspect_filter(
+        AspectRatio.vertical, CropMode.center, VerticalTemplate.social_focus
+    )
+    assert "crop=1080:1360" in f
+    assert "pad=1080:1720:0:360:color=0xffffff" in f
+    assert "pad=1080:1920:0:0:color=0x050506" in f
 
 
 def test_clip_end_auto_returns_segment_end():

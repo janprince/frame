@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Export, ListBullets } from "@phosphor-icons/react";
+import { Plus } from "@phosphor-icons/react";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
   DEFAULT_CONFIG,
-  exportEdlUrl,
-  exportFcpxmlUrl,
-  exportMarkersCsvUrl,
   getJob,
   type Clip,
   type Job,
@@ -14,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ClipCard } from "@/components/ClipCard";
 import { ClipDetail } from "@/components/ClipDetail";
+import { ExportGuideDialog } from "@/components/ExportGuideDialog";
 import { cn } from "@/lib/utils";
 
 const STATE_LABEL: Record<JobState, string> = {
@@ -96,12 +94,17 @@ export function ProcessingPage({ jobId, onNew }: Props) {
     return name.replace(/\.[^.]+$/, "") || "clipforge";
   }, [job?.source_path]);
 
-  async function downloadExport(
-    urlPromise: Promise<string>,
-    defaultName: string,
-    ext: string,
-    filterName: string,
-  ) {
+  async function downloadExport({
+    urlPromise,
+    defaultName,
+    ext,
+    filterName,
+  }: {
+    urlPromise: Promise<string>;
+    defaultName: string;
+    ext: string;
+    filterName: string;
+  }) {
     setExportErr(null);
     try {
       const target = await save({
@@ -146,56 +149,11 @@ export function ProcessingPage({ jobId, onNew }: Props) {
         </div>
         <div className="flex items-center gap-2">
           {hasClips && (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Export FCPXML — recommended: imports into DaVinci Resolve as a timeline and relinks your source automatically"
-                onClick={() =>
-                  downloadExport(
-                    exportFcpxmlUrl(jobId),
-                    `${sourceStem}.fcpxml`,
-                    "fcpxml",
-                    "FCPXML",
-                  )
-                }
-              >
-                <Export className="h-3.5 w-3.5" />
-                FCPXML
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Export a DaVinci Resolve EDL — relinks by timecode (use FCPXML if clips come in offline)"
-                onClick={() =>
-                  downloadExport(
-                    exportEdlUrl(jobId),
-                    `${sourceStem}.edl`,
-                    "edl",
-                    "EDL",
-                  )
-                }
-              >
-                <Export className="h-3.5 w-3.5" />
-                EDL
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Export clip markers (CSV) for your source timeline"
-                onClick={() =>
-                  downloadExport(
-                    exportMarkersCsvUrl(jobId),
-                    `${sourceStem}-markers.csv`,
-                    "csv",
-                    "CSV",
-                  )
-                }
-              >
-                <ListBullets className="h-3.5 w-3.5" />
-                Markers
-              </Button>
-            </>
+            <ExportGuideDialog
+              jobId={jobId}
+              sourceStem={sourceStem}
+              onDownload={downloadExport}
+            />
           )}
           <Button variant="secondary" onClick={onNew}>
             <Plus className="h-3.5 w-3.5" weight="bold" />
