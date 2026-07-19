@@ -22,6 +22,7 @@ Frame/
 │   │   ├── components/
 │   │   │   ├── ClipCard.tsx     clickable card in the grid
 │   │   │   ├── ClipDetail.tsx   modal: larger preview, transcript, quick restyle
+│   │   │   ├── ClipRangeEditor.tsx  source-range rail, in/out handles, sentence snap
 │   │   │   ├── CommandPalette.tsx  ⌘K palette (new project, recents)
 │   │   │   ├── Dropzone.tsx     drop target + native file picker
 │   │   │   ├── OutputConfigPanel.tsx  aspect/length/caption_mode + Advanced section
@@ -121,6 +122,7 @@ Key properties of this pipeline to preserve when editing:
 - **Fonts are libass-resolved.** `rendering._fontsdir_option()` returns `backend/clipforge/fonts/` if non-empty, and passes it as `fontsdir` to the `subtitles` filter. Drop `Montserrat-*.ttf` etc. in there to guarantee rendering across machines. Without bundled fonts, libass falls back to system matches.
 - **API keys persist in the macOS Keychain, not on disk.** `src-tauri/src/lib.rs` exposes `get_secret`/`set_secret`/`delete_secret` IPC commands (keyring crate, service `com.clipforge.app`). `app/src/lib/secrets.ts` wraps them; `SettingsDialog` writes the key on save, and `App.tsx` calls `bootstrapSidecarSettings()` on launch to re-push the stored key into the in-memory sidecar via `POST /settings`. The provider choice lives in `localStorage`. The Python side still never writes keys to disk.
 - **DaVinci export.** `services/export.py` turns `Clip.start`/`Clip.end` (source-relative seconds) into three formats: **FCPXML** (`/jobs/{id}/export/fcpxml`, the recommended path — relinks the source by absolute file path, so it imports as a timeline in one step), CMX3600 EDL (`/jobs/{id}/export/edl`, relinks by reel/timecode and *fails* when the source's timecode extents don't match — common with `.mov` recordings), and a marker CSV (`/jobs/{id}/export/markers.csv`). FCPXML times are frame-aligned rationals built from the exact `r_frame_rate` fraction (probed via `export.probe_media`); EDL/CSV use NON-DROP FRAME timecode. Buttons live in `ProcessingPage` header when a job has clips.
+- **Manual clip ranges are authoritative.** `POST /jobs/{id}/clips/{idx}/range` rebuilds a `Segment` from `Job.transcript`, replaces the matching `job.segments` entry, and renders with `enforce_length_limit=False`. This keeps newly included words/captions, later restyles, and DaVinci exports aligned with the reviewed cut. The source preview is streamed by `GET /jobs/{id}/source`. Manual ranges are limited to 1–180 seconds.
 - **Titlebar geometry lives in `lib/windowChrome.ts`.** Both the macOS traffic-light position (set via `trafficLightPosition` in `tauri.conf.json`) and the floating sidebar-toggle button derive their coordinates from the same constants there. The non-obvious bit: Tauri's `trafficLightPosition.y` is *padding added to the titlebar container height*, not a button-frame top — the visible light center lands at `TRAFFIC_LIGHT_Y + 2`. The file's comments explain the math; don't reverse-engineer it again.
 - **`data-tauri-drag-region`** must sit on the sidebar's top inset and the main column's drag strip — both reserve `TITLEBAR_HEIGHT` and let the user drag the window from titlebar negative space. The sidebar body itself must NOT be a drag region.
 - **Icons are Phosphor (`@phosphor-icons/react`).** Use the `weight` prop ("regular" default, "bold" for emphasis, "fill" for play glyphs / sparkles), never `strokeWidth`. The sidebar uses 14px icons (`h-3.5 w-3.5`) at default weight; primary CTAs pair a 14px icon with the label.
@@ -193,7 +195,7 @@ Run with `uv run pytest -q` from `backend/`. Frontend has no test suite yet — 
 
 ## What's intentionally *not* in scope (per README Non-goals + current design)
 
-- Timeline editor, B-roll, subject-aware crop (center crop only).
+- Multi-track timeline editing, clip splitting/reordering, B-roll, and subject-aware crop (center crop only). Single-clip in/out adjustment is supported in `ClipRangeEditor`.
 - Multi-hour videos via the LLM path (800-sentence cap triggers fallback).
 - Windows / Linux builds (macOS 12+ only).
 - Persisted job history (in-memory store, reset on sidecar restart).

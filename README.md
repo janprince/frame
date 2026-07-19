@@ -20,6 +20,8 @@ offline keyword heuristic.
 - Pick caption font and position.
 - Preview clips, download MP4s, download subtitles, and regenerate a clip with
   new caption styling.
+- Adjust a selected clip's in/out points from the review screen, preview the
+  source range, snap to sentence boundaries, and re-render only that clip.
 - Use OpenAI, Anthropic, or offline heuristic scoring.
 
 ## Tech Stack
@@ -196,7 +198,9 @@ The sidecar exposes a local FastAPI server bound to `127.0.0.1`.
 | `GET` | `/jobs/{id}` | Fetch job state, events, transcript data, and clips |
 | `GET` | `/jobs/{id}/clips/{idx}/file` | Stream a rendered MP4 |
 | `GET` | `/jobs/{id}/clips/{idx}/subtitles` | Download a rendered `.srt` file |
+| `GET` | `/jobs/{id}/source` | Stream the original video for range preview |
 | `POST` | `/jobs/{id}/clips/{idx}/regenerate` | Re-render one clip with new output settings |
+| `POST` | `/jobs/{id}/clips/{idx}/range` | Change one clip's source in/out points and re-render it |
 
 ## Scripts
 
@@ -265,6 +269,7 @@ app/src-tauri/target/release/bundle/
 - macOS is the only supported desktop target.
 - Crop modes beyond center crop are accepted by the API but not implemented in
   the renderer yet.
-- There is no timeline editor or manual clip trimming.
+- Manual editing is intentionally limited to one clip's in/out points; there
+  is no multi-track timeline, clip splitting, transitions, or rearrangement.
 - B-roll, speaker tracking, and subject-aware reframing are out of scope for
   the current MVP.

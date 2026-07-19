@@ -218,6 +218,7 @@ export function ProcessingPage({ jobId, onNew }: Props) {
           clip={job.clips[detailIdx]}
           aspect={job.config?.aspect_ratio ?? "9:16"}
           fallbackConfig={job.config ?? DEFAULT_CONFIG}
+          transcript={job.transcript ?? []}
           open={detailIdx !== null}
           onOpenChange={(o) => !o && setDetailIdx(null)}
           onClipUpdated={(c) => handleClipUpdated(detailIdx, c)}

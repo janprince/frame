@@ -25,6 +25,43 @@ textarea {
   user-select: text;
 }
 
+/* Dual-thumb clip-range control. The native tracks stay transparent so the
+   transcript cadence rail underneath remains the timeline's visual anchor. */
+.clip-range-input {
+  height: 32px;
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+.clip-range-input::-webkit-slider-runnable-track {
+  height: 1px;
+  background: transparent;
+}
+
+.clip-range-input::-webkit-slider-thumb {
+  width: 12px;
+  height: 30px;
+  margin-top: -15px;
+  appearance: none;
+  border: 2px solid hsl(240 6% 6%);
+  border-radius: 4px;
+  background: hsl(0 0% 92%);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.65);
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+
+.clip-range-input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid hsl(0 0% 100% / 0.55);
+  outline-offset: 2px;
+}
+
+.clip-range-input:disabled::-webkit-slider-thumb {
+  cursor: default;
+  opacity: 0.45;
+}
+
 /* Shimmer helper for in-progress empty states. */
 .shimmer-gradient {
   background-image: linear-gradient(

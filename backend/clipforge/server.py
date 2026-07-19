@@ -9,6 +9,7 @@ Endpoints
   GET  /jobs/{id}/clips/{n}/file             — stream the rendered MP4
   GET  /jobs/{id}/clips/{n}/subtitles        — download the sidecar .srt
   POST /jobs/{id}/clips/{n}/regenerate       — re-render with a new ClipConfig
+  POST /jobs/{id}/clips/{n}/range            — change source in/out and re-render
   GET  /jobs/{id}/export/fcpxml               — FCPXML (relinks media by path)
   GET  /jobs/{id}/export/edl                  — CMX3600 EDL (timeline of clips)
   GET  /jobs/{id}/export/markers.csv          — clip markers for the source NLE
@@ -28,6 +29,7 @@ from clipforge.models import (
     ClipConfig,
     CreateJobRequest,
     Job,
+    UpdateClipRangeRequest,
     UpdateSettingsRequest,
 )
 from clipforge.services import export
@@ -100,6 +102,18 @@ def _require_clip(job_id: str, idx: int) -> tuple[Job, Clip]:
     if idx < 0 or idx >= len(job.clips):
         raise HTTPException(status_code=404, detail="clip index out of range")
     return job, job.clips[idx]
+
+
+@app.get("/jobs/{job_id}/source")
+def get_job_source(job_id: str) -> FileResponse:
+    """Stream the original media for manual range preview and seeking."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="job not found")
+    path = Path(job.source_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="source video missing")
+    return FileResponse(path)
 
 
 @app.get("/jobs/{job_id}/clips/{idx}/file")
@@ -201,5 +215,26 @@ async def regenerate_clip(job_id: str, idx: int, new_config: ClipConfig) -> Clip
         return await store.regenerate_clip(job, idx, new_config)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from None
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(e)) from None
+
+
+@app.post("/jobs/{job_id}/clips/{idx}/range", response_model=Clip)
+async def update_clip_range(
+    job_id: str, idx: int, requested: UpdateClipRangeRequest
+) -> Clip:
+    """Apply exact source-relative in/out points and re-render one clip."""
+    job = store.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="job not found")
+    try:
+        return await store.update_clip_range(
+            job,
+            idx,
+            start=requested.start,
+            end=requested.end,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(e)) from None

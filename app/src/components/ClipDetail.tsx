@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
   DownloadSimple,
@@ -14,10 +14,13 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
+import { ClipRangeEditor } from "@/components/ClipRangeEditor";
 import {
   clipFileUrl,
   clipSubtitlesUrl,
   regenerateClip,
+  sourceFileUrl,
+  updateClipRange,
   type AspectRatio,
   type CaptionAccent,
   type CaptionBackground,
@@ -28,6 +31,7 @@ import {
   type Clip,
   type FontFamily,
   type OutputConfig,
+  type TranscriptSegment,
   type VerticalTemplate,
 } from "@/lib/api";
 import { cn, fmtTime } from "@/lib/utils";
@@ -38,6 +42,7 @@ interface Props {
   clip: Clip;
   aspect: AspectRatio;
   fallbackConfig: OutputConfig;
+  transcript: TranscriptSegment[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onClipUpdated: (clip: Clip) => void;
@@ -114,13 +119,26 @@ export function ClipDetail({
   clip,
   aspect,
   fallbackConfig,
+  transcript,
   open,
   onOpenChange,
   onClipUpdated,
 }: Props) {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
+  const [previewingSource, setPreviewingSource] = useState(false);
+  const [playRangeWhenReady, setPlayRangeWhenReady] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [regenerating, setRegenerating] = useState(false);
+  const [rangeSaving, setRangeSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const transcriptDuration = Math.max(
+    clip.end,
+    ...transcript.map((segment) => segment.end),
+  );
+  const [sourceDuration, setSourceDuration] = useState(transcriptDuration);
+  const [rangeStart, setRangeStart] = useState(clip.start);
+  const [rangeEnd, setRangeEnd] = useState(clip.end);
 
   // Effective config for this clip — prefer the one saved during render so
   // the UI reflects what's actually burned in, falling back to the job
@@ -172,19 +190,40 @@ export function ClipDetail({
     effective.burn_captions,
   ]);
 
+  useEffect(() => {
+    setRangeStart(clip.start);
+    setRangeEnd(clip.end);
+  }, [clip.start, clip.end]);
+
+  useEffect(() => {
+    setSourceDuration((current) => Math.max(current, transcriptDuration));
+  }, [transcriptDuration]);
+
   const renderSignature = JSON.stringify(clip.config ?? fallbackConfig);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    clipFileUrl(jobId, idx).then((u) => {
-      if (!cancelled)
-        setVideoUrl(`${u}?r=${encodeURIComponent(renderSignature)}`);
-    });
+    Promise.all([clipFileUrl(jobId, idx), sourceFileUrl(jobId)]).then(
+      ([clipUrl, originalUrl]) => {
+        if (cancelled) return;
+        setVideoUrl(`${clipUrl}?r=${encodeURIComponent(renderSignature)}`);
+        setSourceUrl(originalUrl);
+      },
+    );
     return () => {
       cancelled = true;
     };
   }, [open, jobId, idx, renderSignature]);
+
+  useEffect(() => {
+    if (!playRangeWhenReady || !previewingSource) return;
+    const video = videoRef.current;
+    if (!video || video.readyState < 1) return;
+    video.currentTime = rangeStart;
+    void video.play();
+    setPlayRangeWhenReady(false);
+  }, [playRangeWhenReady, previewingSource, rangeStart, sourceUrl]);
 
   const dirty =
     outputAspect !== effective.aspect_ratio ||
@@ -252,6 +291,49 @@ export function ClipDetail({
     }
   }
 
+  function handleRangeChange(start: number, end: number) {
+    setRangeStart(start);
+    setRangeEnd(end);
+    setPreviewingSource(true);
+  }
+
+  function handlePreviewRange() {
+    setPreviewingSource(true);
+    setPlayRangeWhenReady(true);
+  }
+
+  function handleSourceMetadata() {
+    const video = videoRef.current;
+    if (!video || !previewingSource) return;
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      setSourceDuration(video.duration);
+    }
+    if (playRangeWhenReady) {
+      video.currentTime = rangeStart;
+      void video.play();
+      setPlayRangeWhenReady(false);
+    }
+  }
+
+  async function handleApplyRange() {
+    setRangeSaving(true);
+    setErr(null);
+    try {
+      const updated = await updateClipRange(
+        jobId,
+        idx,
+        rangeStart,
+        rangeEnd,
+      );
+      onClipUpdated(updated);
+      setPreviewingSource(false);
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setRangeSaving(false);
+    }
+  }
+
   const renderedAspect = clip.config?.aspect_ratio ?? aspect;
   const previewAspectClass =
     renderedAspect === "9:16"
@@ -259,20 +341,30 @@ export function ClipDetail({
       : renderedAspect === "1:1"
         ? "aspect-square"
         : "aspect-video";
+  const activeVideoUrl = previewingSource ? sourceUrl : videoUrl;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl overflow-hidden rounded-xl border-border bg-panel p-0">
-        <div className="grid grid-cols-1 md:grid-cols-[400px_1fr]">
+      <DialogContent className="max-w-5xl overflow-hidden rounded-xl border-border bg-panel p-0">
+        <div className="grid grid-cols-1 md:grid-cols-[420px_1fr]">
           {/* --- Preview column ---------------------------------------- */}
           <div className="flex flex-col bg-bg">
             {/* Toolbar: download actions live here, out of the restyle area */}
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
               <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-text-subtle">
                 <span className="h-1.5 w-1.5 rounded-full bg-text-subtle" />
-                Score {Math.round(clip.score)}
+                {previewingSource ? "Source preview" : `Score ${Math.round(clip.score)}`}
               </span>
               <div className="flex gap-1">
+                {previewingSource && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setPreviewingSource(false)}
+                  >
+                    Rendered clip
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="ghost"
@@ -295,14 +387,24 @@ export function ClipDetail({
               </div>
             </div>
             <div className={cn("relative bg-black", previewAspectClass)}>
-              {videoUrl && (
+              {activeVideoUrl && (
                 <video
-                  key={videoUrl}
-                  src={videoUrl}
+                  ref={videoRef}
+                  key={`${previewingSource ? "source" : "clip"}-${activeVideoUrl}`}
+                  src={activeVideoUrl}
                   controls
-                  autoPlay
+                  autoPlay={!previewingSource}
                   playsInline
                   className="h-full w-full object-contain"
+                  onLoadedMetadata={handleSourceMetadata}
+                  onTimeUpdate={(event) => {
+                    if (
+                      previewingSource &&
+                      event.currentTarget.currentTime >= rangeEnd
+                    ) {
+                      event.currentTarget.pause();
+                    }
+                  }}
                 />
               )}
             </div>
@@ -336,6 +438,19 @@ export function ClipDetail({
                 </ul>
               </div>
             )}
+
+            <ClipRangeEditor
+              start={rangeStart}
+              end={rangeEnd}
+              savedStart={clip.start}
+              savedEnd={clip.end}
+              sourceDuration={sourceDuration}
+              transcript={transcript}
+              saving={rangeSaving}
+              onChange={handleRangeChange}
+              onPreview={handlePreviewRange}
+              onApply={handleApplyRange}
+            />
 
             <div>
               <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-text-subtle">

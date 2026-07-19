@@ -82,6 +82,19 @@ export interface Clip {
   config: OutputConfig | null;
 }
 
+export interface Word {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
+  words: Word[];
+}
+
 export interface JobEvent {
   ts: number;
   state: JobState;
@@ -95,6 +108,7 @@ export interface Job {
   source_path: string;
   config: OutputConfig;
   events: JobEvent[];
+  transcript: TranscriptSegment[];
   clips: Clip[];
   error: string | null;
 }
@@ -197,6 +211,11 @@ export async function clipSubtitlesUrl(
   return `${base}/jobs/${jobId}/clips/${idx}/subtitles`;
 }
 
+export async function sourceFileUrl(jobId: string): Promise<string> {
+  const base = await apiBase();
+  return `${base}/jobs/${jobId}/source`;
+}
+
 export async function exportFcpxmlUrl(jobId: string): Promise<string> {
   const base = await apiBase();
   return `${base}/jobs/${jobId}/export/fcpxml`;
@@ -220,5 +239,17 @@ export function regenerateClip(
   return req<Clip>(`/jobs/${jobId}/clips/${idx}/regenerate`, {
     method: "POST",
     body: JSON.stringify(config),
+  });
+}
+
+export function updateClipRange(
+  jobId: string,
+  idx: number,
+  start: number,
+  end: number,
+): Promise<Clip> {
+  return req<Clip>(`/jobs/${jobId}/clips/${idx}/range`, {
+    method: "POST",
+    body: JSON.stringify({ start, end }),
   });
 }

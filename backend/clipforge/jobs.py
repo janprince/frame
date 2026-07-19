@@ -26,6 +26,7 @@ from clipforge.models import (
     TranscriptSegment,
 )
 from clipforge.services import (
+    export,
     rendering,
     scoring,
     segmentation,
@@ -265,6 +266,9 @@ class JobStore:
             out_path=clip_path,
             config=new_config,
             hook_title=target_clip.hook_title,
+            # Restyling preserves the reviewed cut exactly. The configured
+            # length band only constrains automatic selection.
+            enforce_length_limit=False,
         )
 
         srt_path = clip_path.with_suffix(".srt")
@@ -283,6 +287,72 @@ class JobStore:
         )
         with self._lock:
             job.clips[idx] = updated
+        return updated
+
+    async def update_clip_range(
+        self, job: Job, idx: int, *, start: float, end: float
+    ) -> Clip:
+        """Replace one clip's source boundaries and render that exact range."""
+        if idx < 0 or idx >= len(job.clips):
+            raise ValueError("clip index out of range")
+        if end <= start:
+            raise ValueError("clip end must be after its start")
+        if end - start < 1.0:
+            raise ValueError("clip must be at least 1 second long")
+        if end - start > 180.0:
+            raise ValueError("manual clips cannot be longer than 180 seconds")
+
+        source = Path(job.source_path)
+        media = await asyncio.to_thread(export.probe_media, source)
+        transcript_end = max((seg.end for seg in job.transcript), default=0.0)
+        source_duration = media.duration or transcript_end
+        if source_duration > 0 and end > source_duration + 0.05:
+            raise ValueError("clip end is beyond the source video")
+
+        target_clip = job.clips[idx]
+        segment = segmentation.segment_from_range(
+            target_clip.id,
+            job.transcript,
+            start=start,
+            end=end,
+            fallback_text=target_clip.text,
+        )
+        config = target_clip.config or job.config
+        out_dir = get_settings().jobs_dir / job.id
+        clip_path = out_dir / f"clip_{idx + 1:02d}.mp4"
+
+        await asyncio.to_thread(
+            rendering.render_clip,
+            source=source,
+            segment=segment,
+            out_path=clip_path,
+            config=config,
+            hook_title=target_clip.hook_title,
+            enforce_length_limit=False,
+        )
+
+        srt_path = clip_path.with_suffix(".srt")
+        updated = Clip(
+            id=target_clip.id,
+            start=segment.start,
+            end=segment.end,
+            text=segment.text,
+            score=target_clip.score,
+            reasons=target_clip.reasons,
+            hook_title=target_clip.hook_title,
+            preview_path=str(clip_path),
+            download_path=str(clip_path),
+            subtitle_path=str(srt_path) if srt_path.exists() else None,
+            config=config,
+        )
+        with self._lock:
+            job.clips[idx] = updated
+            for segment_idx, existing in enumerate(job.segments):
+                if existing.id == target_clip.id:
+                    job.segments[segment_idx] = segment
+                    break
+            else:
+                job.segments.append(segment)
         return updated
 
 

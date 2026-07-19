@@ -1,5 +1,5 @@
-from clipforge.models import TranscriptSegment, Word
-from clipforge.services.segmentation import build_segments
+from clipforge.models import Segment, TranscriptSegment, Word
+from clipforge.services.segmentation import build_segments, segment_from_range
 
 
 def _mk(start: float, end: float, text: str) -> TranscriptSegment:
@@ -65,3 +65,32 @@ def test_range_60_90_allows_long_segments():
     segs = build_segments(transcript, target_range=(60, 90))
     for s in segs[:-1]:
         assert 60.0 <= s.duration <= 90.0 + 0.01
+
+
+def test_manual_range_rebuilds_words_without_moving_requested_edges():
+    transcript = [
+        _mk(7.5, 8.5, "Before."),
+        _mk(9.0, 10.0, "The teaching begins"),
+        _mk(10.2, 11.2, "and now it lands."),
+        _mk(12.0, 13.0, "After."),
+    ]
+
+    edited = segment_from_range(
+        "clip-a",
+        transcript,
+        start=8.0,
+        end=11.5,
+        fallback_text="old text",
+    )
+
+    assert edited == Segment(
+        id="clip-a",
+        start=8.0,
+        end=11.5,
+        text="Before. The teaching begins and now it lands.",
+        words=[
+            transcript[0].words[0],
+            transcript[1].words[0],
+            transcript[2].words[0],
+        ],
+    )

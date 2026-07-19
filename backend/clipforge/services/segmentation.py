@@ -133,6 +133,42 @@ def flatten_words(transcript: list[TranscriptSegment]) -> list[Word]:
     return out
 
 
+def segment_from_range(
+    segment_id: str,
+    transcript: list[TranscriptSegment],
+    *,
+    start: float,
+    end: float,
+    fallback_text: str = "",
+) -> Segment:
+    """Build an exact manual cut from the retained full transcript.
+
+    The boundaries stay exactly where the editor put them; unlike automatic
+    selection, this path deliberately does not snap or apply padding. Words
+    that overlap either edge are retained so extending a cut immediately
+    gains the matching captions.
+    """
+    words = [
+        word
+        for word in flatten_words(transcript)
+        if word.end > start and word.start < end
+    ]
+    text = " ".join(word.text.strip() for word in words).strip()
+    if not text:
+        text = " ".join(
+            seg.text.strip()
+            for seg in transcript
+            if seg.end > start and seg.start < end
+        ).strip()
+    return Segment(
+        id=segment_id,
+        start=start,
+        end=end,
+        text=text or fallback_text,
+        words=words,
+    )
+
+
 def _find_sentence_start_index(
     all_words: list[Word], target_time: float, min_time: float
 ) -> int:

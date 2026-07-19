@@ -278,6 +278,13 @@ class CreateJobRequest(BaseModel):
     config: ClipConfig = Field(default_factory=ClipConfig)
 
 
+class UpdateClipRangeRequest(BaseModel):
+    """Manual source-relative boundaries for one already-selected clip."""
+
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+
+
 class UpdateSettingsRequest(BaseModel):
     llm_provider: LLMProvider | None = None
     openai_api_key: str | None = None

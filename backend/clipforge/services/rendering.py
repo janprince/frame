@@ -159,6 +159,7 @@ def render_clip(
     *,
     config: ClipConfig,
     hook_title: str = "",
+    enforce_length_limit: bool = True,
 ) -> Path:
     """Cut segment, conform to aspect, burn captions (optional), write SRT.
 
@@ -170,7 +171,10 @@ def render_clip(
     ass_path = out_path.with_suffix(".ass")
     srt_path = out_path.with_suffix(".srt")
 
-    end = _clip_end(segment, config.target_range)
+    # Automatic selections respect the requested length band. A manual range
+    # edit is authoritative, however, and opts out so an intentional extension
+    # is not silently truncated back to the original 15–30/30–60/60–90 band.
+    end = _clip_end(segment, config.target_range) if enforce_length_limit else segment.end
     vertical_template = (
         config.vertical_template
         if config.aspect_ratio == AspectRatio.vertical
